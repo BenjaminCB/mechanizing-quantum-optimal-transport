@@ -15,6 +15,7 @@
 From QOT Require Export Prelude.
 From QOT Require Export Tensor.
 From QOT Require Export QuantumStates.
+From QOT Require Export PSD.
 
 Set Implicit Arguments.
 Unset Strict Implicit.
@@ -243,4 +244,38 @@ move=> [herm_tau [psd_tau tr_tau]]; split; [|split].
 - exact: flip_herm_conj.
 - exact: flip_psd_conj.
 - by rewrite flip_trace.
+Qed.
+
+(** ** [P_asym(d)] as an orthogonal projector
+
+    The two facts needed to identify the kernel of the quadratic form
+    [Tr[tau P_asym(d)]] with the [+1]-eigenspace of [F_d]: [P_asym(d)] is
+    Hermitian and idempotent. Together with [PSD.psd_quad_zero_mx] this is
+    what lets [QuantumOptimalTransport.coupling_Pasym_zero_eq] turn
+    [Tr[tau P_asym(d)] = 0] into [F_d tau = tau F_d = tau]. *)
+
+Lemma Pasym_herm (d : nat) : Pasym d \is hermsymmx.
+Proof.
+rewrite herm_eq /Pasym trmxC_scale trmxC_sub trmxC1 flipmx_herm.
+by have -> : conjC (2^-1 : C) = 2^-1 by apply: geC0_conj; rewrite invr_ge0.
+Qed.
+
+(** [1/2 + 1/2 = 1] and [1/4 + 1/4 = 1/2], used only to verify [Pasym_idem]
+    below; this development has no [ring] tactic available for [C], so
+    these small numeral facts have to be established by hand. *)
+Local Lemma half_half : (2^-1 + 2^-1 : C) = 1.
+Proof.
+have H2 : (2 : C) = 1 + 1 by [].
+have Hinv : (2 : C) * 2^-1 = 1 by apply: divff.
+by rewrite -{2}(mul1r (2^-1 : C)) -{1}(mul1r (2^-1 : C)) -mulrDl -H2.
+Qed.
+
+Local Lemma quarter_half : (2^-1 / 2 + 2^-1 / 2 : C) = 2^-1.
+Proof. by rewrite -mulrDr half_half mulr1. Qed.
+
+Lemma Pasym_idem (d : nat) : Pasym d *m Pasym d = Pasym d.
+Proof.
+rewrite /Pasym -scalemxAl -scalemxAr scalerA.
+rewrite mulmxBl !mulmxBr !mul1mx !mulmx1 flipmxK opprB addrA !scalerDr.
+by rewrite -addrA addrACA -!scalerDl quarter_half.
 Qed.

@@ -5,7 +5,9 @@
 -arg -w -arg -redundant-canonical-projection
 
 src/Prelude.v
+src/Compactness.v
 src/Tensor.v
 src/QuantumStates.v
+src/PSD.v
 src/SymAsym.v
 src/QuantumOptimalTransport.v

@@ -90,3 +90,65 @@ apply/seteqP; split.
 - exact: QCouplings_flip_sub.
 - exact: QCouplings_flip_sub.
 Qed.
+
+(** [T] vanishes only between equal states: a coupling [tau] of [(rho,
+    sigma)] whose objective value [Tr[tau P_asym(d)]] is exactly [0] forces
+    [rho = sigma].
+
+    The argument: [PSD.psd_quad_zero_mx], applied with [W := P_asym(d)],
+    [M := tau], turns [Tr[P_asym(d) tau P_asym(d)] = 0] (which follows from
+    [Tr[tau P_asym(d)] = 0] by trace-cyclicity and [SymAsym.Pasym_idem])
+    into [P_asym(d) tau = 0]; taking the Hermitian conjugate gives
+    [tau P_asym(d) = 0] too. Unfolding [P_asym(d) = (1 - F_d)/2], both
+    equations say [F_d tau = tau] and [tau F_d = tau], so
+    [F_d tau F_d = tau]. Feeding this into [SymAsym.ptraceR_flip] gives
+    [ptraceR tau = ptraceL tau], i.e. [rho = sigma].
+
+    This is the content of Definition 1.1's claim that [T] is a genuine
+    (asymmetric) distance-like quantity between states, specialized to the
+    case where the defining infimum is realized by an explicit witness
+    coupling: [T rho sigma] itself is an infimum ([ereal_inf]) rather than
+    a witnessed minimum, so concluding [T rho sigma = 0 -> rho = sigma]
+    outright additionally needs the infimum to be *attained* by some
+    coupling — a compactness argument (the couplings of [(rho, sigma)] form
+    a compact set, and [tau |-> Tr[tau P_asym(d)]] is continuous) that, per
+    the discussion at the top of this file, is deliberately not formalized
+    here. *)
+Local Open Scope ring_scope.
+Theorem coupling_Pasym_zero_eq (d : nat) (rho sigma : 'M[C]_d)
+    (tau : 'M[C]_(d * d)) :
+  (* [tau] is a coupling of [(rho, sigma)], i.e. [tau \in QCouplings rho
+     sigma] unfolded: *)
+  is_density tau -> ptraceR tau = rho -> ptraceL tau = sigma ->
+  complex.Re (\tr (tau *m Pasym d)) = 0 -> rho = sigma.
+Proof.
+move=> [tau_herm [tau_psd tau_tr1]] HptR HptL HRe.
+have HMs : (Pasym d)^t* = Pasym d.
+  by move: (Pasym_herm d); rewrite herm_eq => /eqP <-.
+have HTs : tau^t* = tau.
+  by move: tau_herm; rewrite herm_eq => /eqP <-.
+have Htr0 : \tr (tau *m Pasym d) = 0.
+  apply: selfconj_re0_eq0 HRe.
+  by rewrite trace_conjC trmxC_mul HMs HTs mxtrace_mulC.
+have Htr0' : \tr (Pasym d *m tau *m (Pasym d)^t*) = 0.
+  rewrite HMs -mulmxA mxtrace_mulC.
+  by rewrite -mulmxA Pasym_idem Htr0.
+have HPtau0 : Pasym d *m tau = 0.
+  apply: psd_quad_zero_mx tau_psd tau_herm Htr0'.
+have HtauP0 : tau *m Pasym d = 0.
+  have := f_equal (fun X => X^t*) HPtau0.
+  by rewrite trmxC_mul HTs HMs trmx0 map_mx0.
+have HFtau : flipmx d *m tau = tau.
+  move: HPtau0; rewrite /Pasym -scalemxAl => /eqP.
+  rewrite scaler_eq0 invr_eq0 (negbTE (_ : (2:C) != 0)) //=.
+  by rewrite mulmxBl mul1mx subr_eq0 => /eqP <-.
+have HtauF : tau *m flipmx d = tau.
+  move: HtauP0; rewrite /Pasym -scalemxAr => /eqP.
+  rewrite scaler_eq0 invr_eq0 (negbTE (_ : (2:C) != 0)) //=.
+  by rewrite mulmxBr mulmx1 subr_eq0 => /eqP <-.
+have HFtauF : flipmx d *m tau *m flipmx d = tau.
+  by rewrite HFtau HtauF.
+have := ptraceR_flip tau.
+rewrite HFtauF => HptRL.
+by rewrite -HptR -HptL HptRL.
+Qed.
