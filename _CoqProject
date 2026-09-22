@@ -1,2 +1,11 @@
--Q src Template
-src
+-Q src QOT
+
+-arg -w -arg -notation-overridden
+-arg -w -arg -ambiguous-paths
+-arg -w -arg -redundant-canonical-projection
+
+src/Prelude.v
+src/Tensor.v
+src/QuantumStates.v
+src/SymAsym.v
+src/QuantumOptimalTransport.v

@@ -65,6 +65,33 @@
           with ps; [
             stdlib
             coq-lsp
+
+            # MathComp: finite-dimensional linear algebra (matrices, Hermitian/
+            # sesquilinear forms, spectral theory) for density operators.
+            mathcomp
+            mathcomp-ssreflect
+            mathcomp-algebra
+            mathcomp-field
+            mathcomp-finmap
+
+            # MathComp-real-closed: R[i] complex numbers over a real closed
+            # field, needed for a genuine numClosedFieldType.
+            mathcomp-real-closed
+
+            # MathComp-analysis: classical sets and extended reals (\bar R),
+            # used to state the optimal transport cost as a genuine infimum.
+            mathcomp-analysis
+
+            # Gives Stdlib's R both a realType and an rcfType instance, so
+            # R[i] is simultaneously algebraically closed (via real-closed)
+            # and supports Dedekind-complete infima (via analysis).
+            mathcomp-reals-stdlib
+
+            # Reflexive ring/field/lra/nra tactics for MathComp structures.
+            mathcomp-algebra-tactics
+            mathcomp-zify
+
+            hierarchy-builder
           ]);
 
         coqLspExtension = pkgs.vscode-utils.buildVscodeMarketplaceExtension {
