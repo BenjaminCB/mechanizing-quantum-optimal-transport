@@ -45,7 +45,7 @@ HASNATDYNLINK     := $(COQMF_HASNATDYNLINK)
 OCAMLWARN         := $(COQMF_WARN)
 
 CoqMakeFile.conf: _CoqProject
-	/nix/store/yqn8gs6fs0pbc5k3yb5piqhg9k8frcgh-rocq-with-packages-9.1.1/bin-orig/rocq makefile -f _CoqProject -o CoqMakeFile
+	/nix/store/l5hxbhslyr3rz9il0a0qx8ki67r1lslx-rocq-with-packages-9.1.1/bin-orig/rocq makefile -f _CoqProject -o CoqMakeFile
 
 # This file can be created by the user to hook into double colon rules or
 # add any other Makefile code they may need
