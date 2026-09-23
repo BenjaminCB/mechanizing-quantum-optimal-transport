@@ -234,3 +234,232 @@ have := psd_quad_zero_row Mpsd Mherm (Hrow i erefl).
 rewrite -row_mul => /matrixP /(_ ord0 j).
 by rewrite !mxE.
 Qed.
+
+(** ** Boundedness: a density operator has [mx_norm <= 1]
+
+    This is the algebraic content needed for §5.4 of the compactness
+    handoff: PSD + Hermitian + trace 1 forces every entry to have modulus
+    at most 1, hence [mx_norm tau <= 1] (proved in [Compactness.v], which
+    combines [is_density_entry_le1] below with the generic entrywise bound
+    [mx_norm_le_numField]).
+
+    The diagonal bound ([mx_diag_le1]) is elementary: the diagonal entries
+    are nonnegative ([mx_diag_ge0], itself [psdmx] tested at the standard
+    basis row vector [delta_mx ord0 i], via [delta_cross]) and sum to the
+    trace, so each is at most the trace ([mxtrace]'s [bigD1] split).
+
+    The off-diagonal bound ([psd_offdiag_sq], a Cauchy-Schwarz-type
+    inequality [|M i j|^2 <= M i i * M j j]) is the substantial new
+    argument: testing [psdmx M] at [v := M j j *: e_i - M i j *: e_j]
+    (a concrete choice, no division needed) and expanding via
+    [delta_bilinear] gives [0 <= M j j * (M j j * M i i - M i j * conjC
+    (M i j))]; when [M j j > 0] this is exactly the claimed inequality
+    (via [pmulr_rge0]), and when [M j j = 0] the whole [j]-th row of [M]
+    vanishes ([mx_diag0_row0], via [psd_quad_zero_row] applied to
+    [e_j]), forcing [M i j = 0] too. The final polynomial identity
+    underlying [delta_bilinear]'s expansion is [offdiag_identity],
+    proved by hand (no [ring] tactic for [C], as elsewhere in this file). *)
+
+(** [delta_mx ord0 i], multiplied into [M] on the left, picks out row [i]
+    of [M] -- the basic fact driving all the [delta_*] lemmas below. *)
+Lemma delta_mul (n : nat) (M : 'M[C]_n) (i k : 'I_n) :
+  ((delta_mx ord0 i : 'rV[C]_n) *m M) ord0 k = M i k.
+Proof.
+rewrite mxE.
+under eq_bigr => l _ do rewrite mxE.
+rewrite (bigD1 i) //= eqxx mul1r big1 ?addr0 // => l /negbTE Hl.
+by rewrite Hl mul0r.
+Qed.
+
+(** Testing [M] at the pair of standard basis row vectors [e_i, e_j]
+    recovers the entry [M i j] exactly -- the identity used throughout
+    to connect the PSD quadratic form ([psdmx]) to individual entries of
+    [M]. ([delta_cross i i] is [delta_quad]/[delta_cross]'s diagonal
+    case, needed by [mx_diag_ge0].) *)
+Lemma delta_cross (n : nat) (M : 'M[C]_n) (i j : 'I_n) :
+  ((delta_mx ord0 i : 'rV[C]_n) *m M *m (delta_mx ord0 j : 'rV[C]_n)^t*) ord0 ord0 = M i j.
+Proof.
+rewrite mxE.
+under eq_bigr => k _ do rewrite delta_mul !mxE eqxx conjC_nat.
+rewrite (bigD1 j) //= eqxx mulr1 big1 ?addr0 // => k /negbTE Hk.
+by rewrite Hk mulr0.
+Qed.
+
+(** The matrix-level (pre-entry-projection) form of [delta_cross]: the
+    whole [1 x 1] product matrix, not just its unique entry, equals the
+    constant matrix [(M i j)%:M]. Needed as a rewrite target inside
+    [delta_bilinear]'s proof, where the four cross terms appear as bare
+    matrix subterms (wrapped in further [*:]/[+]), not yet entry-projected
+    -- rewriting at the entry level directly there is ambiguous, since
+    [mxE] cannot tell apart "unfold this product's entry" from "unfold the
+    outer sum/scale's entry" (see the compactness handoff's §4 gotchas for
+    the general pattern). *)
+Lemma delta_cross_mx (n : nat) (M : 'M[C]_n) (i j : 'I_n) :
+  (delta_mx ord0 i : 'rV[C]_n) *m M *m (delta_mx ord0 j : 'rV[C]_n)^t* = (M i j)%:M.
+Proof.
+apply/matrixP => x y.
+by rewrite ord1 [y]ord1 delta_cross [X in _ = X]mxE eqxx mulr1n.
+Qed.
+
+(** The general bilinear expansion of the PSD quadratic form at a
+    combination of two standard basis vectors: [(a e_i + b e_j) M (c e_i +
+    d e_j)^t*] expands into the four "cross terms" [M i i], [M i j], [M j
+    i], [M j j], each weighted by the appropriate product of coefficients
+    (conjugating the *right*-hand coefficients, as the sesquilinear form
+    demands). This is the key reusable step of [psd_offdiag_sq]: it lets
+    a single concrete choice of [(a,b,c,d)] (namely [a=c=M j j],
+    [b=d=-M i j], see [psd_offdiag_sq]'s proof) expand the specific vector
+    [v] used there without repeating this (nontrivial) distributivity
+    argument by hand. *)
+Lemma delta_bilinear (n : nat) (M : 'M[C]_n) (i j : 'I_n) (a b c d : C) :
+  (((a *: (delta_mx ord0 i : 'rV[C]_n)) + (b *: (delta_mx ord0 j : 'rV[C]_n))) *m M *m
+   ((c *: (delta_mx ord0 i : 'rV[C]_n)) + (d *: (delta_mx ord0 j : 'rV[C]_n)))^t*) ord0 ord0 =
+  a * conjC c * M i i + b * conjC c * M j i + (a * conjC d * M i j + b * conjC d * M j j).
+Proof.
+rewrite mulmxDl trmxC_add !trmxC_scale !mulmxDr !mulmxDl -!scalemxAl -!scalemxAr.
+rewrite !delta_cross_mx !mxE !eqxx !mulr1n.
+by rewrite !mulrA.
+Qed.
+
+(** A diagonal entry of a Hermitian matrix is self-conjugate ("real"). *)
+Lemma mx_diag_conjC (n : nat) (M : 'M[C]_n) (i : 'I_n) :
+  M \is hermsymmx -> conjC (M i i) = M i i.
+Proof. by rewrite herm_eq => /eqP HM; rewrite {2}HM !mxE. Qed.
+
+(** A diagonal entry of a PSD matrix is nonnegative: [psdmx M] tested at
+    the standard basis row vector [delta_mx ord0 i]. *)
+Lemma mx_diag_ge0 (n : nat) (M : 'M[C]_n) (i : 'I_n) :
+  psdmx M -> 0 <= M i i.
+Proof. move=> Mpsd; have := Mpsd (delta_mx ord0 i : 'rV[C]_n). by rewrite delta_cross. Qed.
+
+(** If a diagonal entry of a PSD Hermitian matrix vanishes, the whole
+    corresponding row vanishes -- [psd_quad_zero_row] applied at the
+    standard basis vector [e_i]. Used by [psd_offdiag_sq] to handle the
+    degenerate case [M j j = 0] of the Cauchy-Schwarz argument. *)
+Lemma mx_diag0_row0 (n : nat) (M : 'M[C]_n) (i : 'I_n) :
+  psdmx M -> M \is hermsymmx -> M i i = 0 -> forall k, M i k = 0.
+Proof.
+move=> Mpsd Mherm Hii k.
+have H0 : ((delta_mx ord0 i : 'rV[C]_n) *m M *m (delta_mx ord0 i : 'rV[C]_n)^t*) ord0 ord0 = 0.
+  by rewrite delta_cross.
+have := psd_quad_zero_row Mpsd Mherm H0.
+move=> /matrixP /(_ ord0 k).
+by rewrite delta_mul mxE.
+Qed.
+
+(** Hermitian symmetry, spelled out entrywise: [M j i] is the conjugate of
+    [M i j]. *)
+Lemma mx_herm_sym (n : nat) (M : 'M[C]_n) (i j : 'I_n) :
+  M \is hermsymmx -> M j i = conjC (M i j).
+Proof. by rewrite herm_eq => /eqP HM; rewrite {1}HM !mxE. Qed.
+
+(** The scalar polynomial identity underlying [psd_offdiag_sq]'s
+    Cauchy-Schwarz argument: expanding [(a e_i - e e_j) M (a e_i - e
+    e_j)^t*] (via [delta_bilinear], with [a := M j j] real and [e := M i
+    j], [f := conjC e]) collapses to [a * (a * m - e * f)]. Proved by
+    hand, as elsewhere in this file: no [ring] tactic is available for
+    [C]. *)
+Lemma offdiag_identity (a m e f : C) :
+  a * a * m + (- e) * a * f + (a * (- f) * e + (- e) * (- f) * a) =
+  a * (a * m - e * f).
+Proof.
+have E1 : (- e) * a * f = - (a * (e * f)).
+  by rewrite mulNr [e * a]mulrC mulNr mulrA.
+have E2 : a * (- f) * e = - (a * (e * f)).
+  by rewrite mulrN mulNr -mulrA [f * e]mulrC.
+have E3 : (- e) * (- f) * a = a * (e * f).
+  by rewrite mulrNN [_ * a]mulrC mulrA.
+by rewrite E1 E2 E3 addNr addr0 mulrBr -mulrA.
+Qed.
+
+(** The Cauchy-Schwarz-type bound: for [M] PSD Hermitian, [M i j * conjC
+    (M i j) <= M i i * M j j] (i.e. [|M i j|^2 <= M i i * M j j]). The
+    argument: test [psdmx M] at [v := M j j *: e_i - M i j *: e_j]. If
+    [M j j = 0], [mx_diag0_row0] forces [M i j = 0] too, and the
+    inequality is trivial ([0 <= 0]). Otherwise [M j j > 0], and
+    expanding [(v M v^t* ) ord0 ord0 >= 0] via [delta_bilinear] and
+    [offdiag_identity] gives exactly [0 <= M j j * (M j j * M i i - M i j
+    * conjC (M i j))]; dividing by the positive [M j j] ([pmulr_rge0])
+    gives the claim. *)
+Lemma psd_offdiag_sq (n : nat) (M : 'M[C]_n) (i j : 'I_n) :
+  psdmx M -> M \is hermsymmx -> M i j * conjC (M i j) <= M i i * M j j.
+Proof.
+move=> Mpsd Mherm.
+have HMji : M j i = conjC (M i j) := mx_herm_sym i j Mherm.
+have Hjj_c : conjC (M j j) = M j j := mx_diag_conjC j Mherm.
+have Hjj_ge0 : 0 <= M j j := mx_diag_ge0 j Mpsd.
+have Hii_ge0 : 0 <= M i i := mx_diag_ge0 i Mpsd.
+case: (eqVneq (M j j) 0) => [Hjj0 | Hjj0].
+  have Hrow0 : M j i = 0 := mx_diag0_row0 Mpsd Mherm Hjj0 i.
+  move: HMji; rewrite Hrow0 => /esym/eqP; rewrite conjC_eq0 => /eqP ->.
+  by rewrite conjC0 mulr0 Hjj0 mulr0.
+have Hjj_gt0 : 0 < M j j by rewrite lt0r Hjj0 Hjj_ge0.
+pose v := (M j j) *: (delta_mx ord0 i : 'rV[C]_n) - (M i j) *: (delta_mx ord0 j : 'rV[C]_n).
+have Hv0 : 0 <= (v *m M *m v^t*) ord0 ord0 := Mpsd v.
+have HQ : (v *m M *m v^t*) ord0 ord0 =
+    M j j * (M j j * M i i - M i j * conjC (M i j)).
+  rewrite /v.
+  have -> : M j j *: (delta_mx ord0 i : 'rV[C]_n) - M i j *: (delta_mx ord0 j : 'rV[C]_n)
+    = (M j j) *: (delta_mx ord0 i : 'rV[C]_n) + (- M i j) *: (delta_mx ord0 j : 'rV[C]_n).
+    by rewrite scaleNr.
+  rewrite (delta_bilinear M i j (M j j) (- M i j) (M j j) (- M i j)).
+  rewrite Hjj_c conjC_opp HMji.
+  exact: offdiag_identity.
+rewrite HQ in Hv0.
+move: Hv0; rewrite (pmulr_rge0 _ Hjj_gt0) subr_ge0 => H.
+by rewrite [M i i * M j j]mulrC.
+Qed.
+
+(** Every diagonal entry of a PSD matrix of trace [1] is at most [1]:
+    split the trace as [M i i] plus the (nonnegative) sum of the other
+    diagonal entries. *)
+Lemma mx_diag_le1 (n : nat) (M : 'M[C]_n) (i : 'I_n) :
+  psdmx M -> \tr M = 1 -> M i i <= 1.
+Proof.
+move=> Mpsd Mtr1.
+have Hsplit : \tr M = M i i + \sum_(k < n | k != i) M k k.
+  by rewrite /mxtrace (bigD1 i).
+have Hrest_ge0 : 0 <= \sum_(k < n | k != i) M k k.
+  by apply: sumr_ge0 => k _; exact: mx_diag_ge0.
+have Hle : M i i <= \tr M.
+  by rewrite Hsplit lerDl.
+by rewrite -Mtr1.
+Qed.
+
+(** Every entry of a PSD Hermitian matrix of trace [1] has modulus at
+    most [1]: the diagonal case is [mx_diag_le1] plus [ger0_norm]; the
+    general case combines [psd_offdiag_sq] with [mx_diag_le1] (giving
+    [|M i j|^2 <= M i i * M j j <= 1]) and the monotonicity of squaring on
+    nonnegative reals ([ler_pXn2r]) to conclude [|M i j| <= 1]. This
+    covers the diagonal case too (there, [psd_offdiag_sq] degenerates to
+    the trivial [M i i * conjC (M i i) <= M i i * M i i]), so no case
+    split on [i = j] is needed. *)
+Lemma mx_entry_le1 (n : nat) (M : 'M[C]_n) (i j : 'I_n) :
+  psdmx M -> M \is hermsymmx -> \tr M = 1 -> `|M i j| <= 1.
+Proof.
+move=> Mpsd Mherm Mtr1.
+have Hii1 := mx_diag_le1 i Mpsd Mtr1.
+have Hjj1 := mx_diag_le1 j Mpsd Mtr1.
+have Hii0 := mx_diag_ge0 i Mpsd.
+have Hjj0 := mx_diag_ge0 j Mpsd.
+have Hsq : M i j * conjC (M i j) <= M i i * M j j := psd_offdiag_sq i j Mpsd Mherm.
+have Hprod1 : M i i * M j j <= 1 by rewrite -[1]mulr1; exact: ler_pM.
+have Hsq1 : M i j * conjC (M i j) <= 1 := le_trans Hsq Hprod1.
+have Hnorm_sq : `|M i j| ^+ 2 <= 1 by rewrite sqr_normc; exact: Hsq1.
+have H1 : (1:C) ^+ 2 = 1 by rewrite expr1n.
+rewrite -H1 in Hnorm_sq.
+have Hnn : `|M i j| \is Num.nneg by rewrite qualifE; exact: normr_ge0.
+have H1nn : (1:C) \is Num.nneg by rewrite qualifE; exact: ler01.
+by move: Hnorm_sq; rewrite (ler_pXn2r (n := 2) isT Hnn H1nn).
+Qed.
+
+(** Restated for a density operator directly: this is the boundedness
+    fact §5.4 of the compactness handoff needs -- combined in
+    [Compactness.v] with [mx_norm_le_numField] to give [mx_norm tau <=
+    1] for any density operator [tau]. *)
+Lemma is_density_entry_le1 (n : nat) (M : 'M[C]_n) (i j : 'I_n) :
+  is_density M -> `|M i j| <= 1.
+Proof.
+move=> [Mherm [Mpsd Mtr1]].
+exact: mx_entry_le1 Mpsd Mherm Mtr1.
+Qed.

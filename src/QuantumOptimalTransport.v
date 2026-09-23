@@ -40,6 +40,19 @@ From QOT Require Export Prelude.
 From QOT Require Export Tensor.
 From QOT Require Export QuantumStates.
 From QOT Require Export SymAsym.
+From QOT Require Export Compactness.
+
+(* [Compactness.v]'s own [Require Import] of these mathcomp-analysis
+   libraries (needed below for [closed]/[compact]/[bounded_set]) is not
+   re-exported by a bare [Require Export Compactness] -- see the
+   compactness handoff doc's §4b gotcha on this. Redo them here. *)
+From mathcomp Require Import boolp classical_sets reals topology normedtype.
+(* [compact_EVT_min], the Extreme Value Theorem, lives in [derive.v] (it is
+   proved there, alongside Rolle/MVT, since the library groups all
+   single-variable real analysis together -- despite the name, using it
+   needs no derivatives). *)
+From mathcomp Require Import derive.
+Import numFieldTopology.Exports.
 
 Set Implicit Arguments.
 Unset Strict Implicit.
@@ -151,4 +164,121 @@ have HFtauF : flipmx d *m tau *m flipmx d = tau.
 have := ptraceR_flip tau.
 rewrite HFtauF => HptRL.
 by rewrite -HptR -HptL HptRL.
+Qed.
+
+(** The couplings of [(rho, sigma)] form a compact subset of
+    [ 'M[C]_(d * d) ] -- the attainment half of Definition 1.1's [min]
+    (the other half, that the objective [tau |-> Tr[tau P_asym(d)]] is
+    continuous, is not yet formalized; see [Compactness.v] for the
+    infrastructure this builds on). [QCouplings rho sigma] unfolds to a
+    conjunction of exactly four predicates on [tau] -- [is_density tau]
+    (itself [hermsymmx] /\ [psdmx] /\ trace-one), [ptraceR tau = rho], and
+    [ptraceL tau = sigma] -- each of which [Compactness.v] already shows
+    cuts out a closed set, so [QCouplings rho sigma] is a finite
+    intersection of closed sets ([QCouplings_closed]); it is also bounded
+    ([QCouplings_bounded], via [Compactness.is_density_mx_norm_le1]: every
+    density operator, regardless of marginals, already has [mx_norm <= 1]).
+    Closed and bounded gives compact via [Compactness.mx_bounded_closed_compact]. *)
+Lemma QCouplings_closed (d : nat) (rho sigma : 'M[C]_d) :
+  closed (QCouplings rho sigma : set 'M[C^o]_(d * d)).
+Proof.
+have -> : (QCouplings rho sigma : set 'M[C^o]_(d * d)) =
+    [set tau : 'M[C^o]_(d * d) | tau \is hermsymmx] `&`
+    [set tau | psdmx tau] `&`
+    [set tau | \tr tau = 1] `&`
+    [set tau | ptraceR tau = rho] `&`
+    [set tau | ptraceL tau = sigma].
+  apply/seteqP; split => tau.
+    by move=> [[Hh [Hp Ht]] [HR HL]].
+  by move=> [[[[Hh Hp] Ht] HR] HL]; split; [split=>//; split | split].
+apply: closedI; last exact: ptraceL_fiber_closed.
+apply: closedI; last exact: ptraceR_fiber_closed.
+apply: closedI; last exact: trace_eq1_closed.
+apply: closedI; [exact: hermsymmx_closed | exact: psdmx_closed].
+Qed.
+
+Lemma QCouplings_bounded (d : nat) (rho sigma : 'M[C]_d) :
+  bounded_set (QCouplings rho sigma : set 'M[C^o]_(d * d)).
+Proof.
+exists 1; split; first exact: real1.
+move=> x x1 tau [Hdens _] /=.
+apply: (le_trans (is_density_mx_norm_le1 Hdens)).
+exact: ltW.
+Qed.
+
+Theorem QCouplings_compact (d : nat) (rho sigma : 'M[C]_d) :
+  compact (QCouplings rho sigma : set 'M[C^o]_(d * d)).
+Proof.
+apply: mx_bounded_closed_compact.
+  exact: QCouplings_bounded.
+exact: QCouplings_closed.
+Qed.
+
+(** The objective [tau |-> Tr[tau P_asym(d)]] of Definition 1.1's [min] is
+    continuous, real part included: it is the composite of [tau |-> tau *m
+    Pasym d] (continuous, [mulmx_continuous_right] with the fixed matrix
+    [Pasym d] on the right), [\tr] ([mxtrace_continuous]), and [Re]
+    ([Re_continuous]). Together with [QCouplings_compact] above, this gives
+    the attainment half of Definition 1.1's [min] in full: a continuous
+    real-valued function on a compact set attains its infimum. *)
+Lemma objective_continuous (d : nat) :
+  continuous (fun tau : 'M[C^o]_(d*d) => complex.Re (\tr (tau *m Pasym d)) : R^o).
+Proof.
+move=> tau0.
+apply: (continuous_comp
+    (f := fun tau : 'M[C^o]_(d*d) => tau *m Pasym d : 'M[C^o]_(d*d))
+    (g := fun M : 'M[C^o]_(d*d) => complex.Re (\tr M) : R^o)).
+  exact: mulmx_continuous_right.
+apply: (continuous_comp
+    (f := fun M : 'M[C^o]_(d*d) => \tr M : C^o)
+    (g := fun z : C^o => complex.Re (z:C) : R^o)).
+  exact: mxtrace_continuous.
+exact: Re_continuous.
+Qed.
+
+(** Definition 1.1's [min] is genuinely attained: the infimum defining [T]
+    is realized by some coupling [tau0], not merely approached. Assembles
+    [QCouplings_compact] (the coupling set is compact) with
+    [objective_continuous] (the objective is continuous) via the Extreme
+    Value Theorem ([compact_EVT_min], from mathcomp-analysis's [derive.v] --
+    despite living alongside Rolle/MVT there, it needs no derivatives).
+
+    The only wrinkle is connecting [T]'s [\bar R]-valued [ereal_inf] to the
+    plain real minimum [compact_EVT_min] hands back: nonemptiness of
+    [QCouplings rho sigma] is extracted from [T rho sigma = 0] itself
+    (rather than exhibited by a separate witness) via the convention
+    [ereal_inf set0 = +oo] ([ereal_inf0]) -- an empty coupling set would
+    force [T rho sigma = +oo <> 0]; and the attained value [f tau0] is
+    pinned to exactly [0] by squeezing it between the two directions of
+    [ereal_inf]'s defining property ([ereal_inf_lbound], the lower bound,
+    and [ereal_infP], the greatest-lower-bound direction), each applied
+    against the hypothesis [T rho sigma = 0]. *)
+Local Open Scope ereal_scope.
+Theorem T_zero_eq (d : nat) (rho sigma : 'M[C]_d) : T rho sigma = 0 -> rho = sigma.
+Proof.
+rewrite /T => HT0.
+set f := fun tau : 'M[C]_(d*d) => (complex.Re (\tr (tau *m Pasym d)))%:E.
+have HSne : [set f tau | tau in QCouplings rho sigma] !=set0.
+  apply: contrapT => /nonemptyPn HS0.
+  by move: HT0; rewrite HS0 ereal_inf0 => HT0'.
+have Hne : (QCouplings rho sigma : set 'M[C^o]_(d*d)) !=set0.
+  exact: nonempty_image HSne.
+have Hcompact : compact (QCouplings rho sigma : set 'M[C^o]_(d * d)).
+  exact: QCouplings_compact.
+have Hcont : {within (QCouplings rho sigma : set 'M[C^o]_(d*d)),
+    continuous (fun tau => complex.Re (\tr (tau *m Pasym d)) : R^o)}.
+  apply: continuous_subspaceT; exact: objective_continuous.
+have [tau0 Htau0in Htau0min] := compact_EVT_min Hne Hcompact Hcont.
+move: Htau0in; rewrite inE => Htau0in.
+have Hle0 : f tau0 <= 0.
+  rewrite -HT0; apply/ereal_infP => y [t Ht <-].
+  rewrite lee_fin; apply: Htau0min; by rewrite inE.
+have H0le : 0 <= f tau0.
+  rewrite -HT0; apply: ereal_inf_lbound.
+  by exists tau0.
+have Hf0 : f tau0 = 0 :> \bar R.
+  by apply/eqP; rewrite eq_le Hle0 H0le.
+have Hf0' := EFin_inj Hf0.
+case: Htau0in => [Hdens [HptR HptL]].
+exact: (coupling_Pasym_zero_eq Hdens HptR HptL Hf0').
 Qed.
