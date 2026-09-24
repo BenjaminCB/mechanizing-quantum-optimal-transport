@@ -34,13 +34,30 @@
     for Hermitian [τ] and [P_asym(d)] this trace is in fact real (a short
     consequence of trace-cyclicity, [\tr (A *m B) = \tr (B *m A)], and
     conjugate-linearity of the trace on Hermitian matrices), but again
-    nothing beyond what is needed to state the definition is proved here. *)
+    nothing beyond what is needed to state the definition is proved here.
+
+    [T] and [Ts] are here defined as the specialization [Pasym] instance of
+    [Cost.v]'s generalized costs [Tc]/[Tcs], which parametrize Definition
+    1.1/4.1 by an arbitrary "cost operator" scheme in place of [Pasym]:
+    [T := Tc Pasym], [Ts := Tcs Pasym]. Most of the theorems below
+    ([T_sym], [T_ge0], [T_diag_zero], and the symmetric/nonnegative
+    counterparts for [Ts]) are accordingly one-line corollaries of
+    [Cost.v]'s generalized versions, instantiated at [Pasym] together with
+    the three facts from [SymAsym.v] that make [Pasym] fit the generalized
+    hypotheses ([flip_comm], [Wpsd], [W_diag_kill]). The one genuine
+    exception is [T_zero_eq] (equivalently, its core lemma
+    [coupling_Pasym_zero_eq]): "[T rho sigma = 0] forces [rho = sigma]" does
+    *not* generalize to an arbitrary cost operator -- see [Cost.v]'s header
+    comment for why -- so it is proved here directly for [Pasym], using
+    [Cost.Tc_attained] only for the "the infimum is attained" half of the
+    argument (which *does* generalize, to any fixed cost operator). *)
 
 From QOT Require Export Prelude.
 From QOT Require Export Tensor.
 From QOT Require Export QuantumStates.
 From QOT Require Export SymAsym.
 From QOT Require Export Compactness.
+From QOT Require Export Cost.
 
 (* [Compactness.v]'s own [Require Import] of these mathcomp-analysis
    libraries (needed below for [closed]/[compact]/[bounded_set]) is not
@@ -60,49 +77,70 @@ Unset Printing Implicit Defensive.
 
 Local Open Scope ereal_scope.
 
-(** The set of couplings of [ρ] and [σ]: quantum states on [ℂ^d ⊗ ℂ^d] whose
-    marginals ([Tensor.ptraceR], [Tensor.ptraceL]) are [ρ] and [σ]. *)
-Definition QCouplings (d : nat) (rho sigma : 'M[C]_d) : set 'M[C]_(d * d) :=
-  [set tau | is_density tau /\ ptraceR tau = rho /\ ptraceL tau = sigma].
-
-(** Definition 1.1: the quantum optimal transport cost. *)
-Definition T (d : nat) (rho sigma : 'M[C]_d) : \bar R :=
-  ereal_inf [set (complex.Re (\tr (tau *m Pasym d)))%:E | tau in QCouplings rho sigma].
+(** Definition 1.1: the quantum optimal transport cost. [QCouplings], the
+    set of couplings of [(ρ, σ)] that Definition 1.1's minimum ranges over,
+    lives in [Cost.v] now (it never mentioned [Pasym]/a cost operator to
+    begin with). *)
+Definition T (d : nat) (rho sigma : 'M[C]_d) : \bar R := Tc Pasym rho sigma.
 
 (** Definition 4.1: the stabilized quantum optimal transport cost,
     [Ts(ρ, σ) = inf_γ T(ρ ⊗ γ, σ ⊗ γ)] over quantum states [γ] of any
     dimension [D]. *)
-Definition Ts (d : nat) (rho sigma : 'M[C]_d) : \bar R :=
-  ereal_inf [set y | exists D (gamma : 'M[C]_D),
-    is_density gamma /\ y = T (rho *t* gamma) (sigma *t* gamma)].
+Definition Ts (d : nat) (rho sigma : 'M[C]_d) : \bar R := Tcs Pasym rho sigma.
 
-(** Conjugation by the flip operator [F_d] (i.e. [SymAsym.flipmx d]) is a
-    bijection between the couplings of [(ρ, σ)] and those of [(σ, ρ)] that
-    leaves the objective [Tr[τ P_asym(d)]] unchanged: it swaps the two
-    marginals ([SymAsym.ptraceR_flip], [SymAsym.ptraceL_flip]), preserves
-    being a density operator ([SymAsym.flip_is_density]), and preserves the
-    trace against [P_asym(d)] ([SymAsym.flip_trace_Pasym]). Consequently the
-    two sets [T] takes an infimum over coincide. *)
-Lemma QCouplings_flip_sub (d : nat) (rho sigma : 'M[C]_d) :
-  [set (complex.Re (\tr (tau *m Pasym d)))%:E | tau in QCouplings rho sigma] `<=`
-  [set (complex.Re (\tr (tau *m Pasym d)))%:E | tau in QCouplings sigma rho].
-Proof.
-move=> y [tau [dens [ptR ptL]] <-].
-exists (flipmx d *m tau *m flipmx d).
-  split; [exact: flip_is_density | split].
-    by rewrite ptraceR_flip.
-  by rewrite ptraceL_flip.
-by rewrite flip_trace_Pasym.
-Qed.
+(** ** The three facts about [Pasym] that [Cost.v]'s generalized hypotheses
+    need
+
+    [Pasym] commutes with the flip at every dimension, is PSD at every
+    dimension, and kills every diagonal rank-1 coupling at every dimension
+    -- exactly [SymAsym.F_comm_Pasym], [SymAsym.Pasym_psd] and
+    [SymAsym.diag_kron_Pasym0], repackaged as the three hypotheses
+    [Cost.flip_comm], [Cost.Wpsd], [Cost.W_diag_kill] expect. *)
+
+Lemma flip_comm_Pasym : flip_comm Pasym.
+Proof. exact: F_comm_Pasym. Qed.
+
+Lemma Pasym_psd_all : Wpsd Pasym.
+Proof. exact: Pasym_psd. Qed.
+
+Lemma Pasym_diag_kill : W_diag_kill Pasym.
+Proof. exact: diag_kron_Pasym0. Qed.
+
+(** ** [T]/[Ts]: symmetry, nonnegativity, vanishing on the diagonal
+
+    Each a one-line corollary of [Cost.v]'s generalized version,
+    instantiated at [Pasym]. *)
 
 (** The quantum optimal transport cost is symmetric in its two arguments. *)
 Theorem T_sym (d : nat) (rho sigma : 'M[C]_d) : T rho sigma = T sigma rho.
-Proof.
-rewrite /T; congr ereal_inf.
-apply/seteqP; split.
-- exact: QCouplings_flip_sub.
-- exact: QCouplings_flip_sub.
-Qed.
+Proof. apply: (Tc_sym flip_comm_Pasym). Qed.
+
+(** The quantum optimal transport cost is always nonnegative. *)
+Theorem T_ge0 (d : nat) (rho sigma : 'M[C]_d) : (0 : \bar R) <= T rho sigma.
+Proof. apply: (Tc_ge0 Pasym_psd_all). Qed.
+
+(** [T] vanishes between a state and itself. *)
+Theorem T_diag_zero (d : nat) (rho : 'M[C]_d) : is_density rho -> T rho rho = 0.
+Proof. apply: (Tc_diag_zero Pasym_psd_all Pasym_diag_kill). Qed.
+
+(** The stabilized cost is symmetric too. *)
+Theorem Ts_sym (d : nat) (rho sigma : 'M[C]_d) : Ts rho sigma = Ts sigma rho.
+Proof. apply: (Tcs_sym flip_comm_Pasym). Qed.
+
+(** ... and always nonnegative. *)
+Theorem Ts_ge0 (d : nat) (rho sigma : 'M[C]_d) : (0 : \bar R) <= Ts rho sigma.
+Proof. apply: (Tcs_ge0 Pasym_psd_all). Qed.
+
+(** ** [T rho sigma = 0 -> rho = sigma]: the one direction specific to
+    [Pasym]
+
+    See [Cost.v]'s header comment for why this direction of Definition
+    1.1's "[T] is a genuine distance-like quantity" claim does *not*
+    generalize to an arbitrary cost operator: it needs [Pasym] to be an
+    idempotent projector (via [PSD.psd_quad_zero_mx]) *and* needs the
+    resulting flip-fixed equation to force equal marginals via
+    [SymAsym.ptraceR_flip] -- a fact tied to what [flipmx] concretely is,
+    not a consequence of any of [Cost.v]'s abstract hypotheses. *)
 
 (** [T] vanishes only between equal states: a coupling [tau] of [(rho,
     sigma)] whose objective value [Tr[tau P_asym(d)]] is exactly [0] forces
@@ -123,10 +161,7 @@ Qed.
     coupling: [T rho sigma] itself is an infimum ([ereal_inf]) rather than
     a witnessed minimum, so concluding [T rho sigma = 0 -> rho = sigma]
     outright additionally needs the infimum to be *attained* by some
-    coupling — a compactness argument (the couplings of [(rho, sigma)] form
-    a compact set, and [tau |-> Tr[tau P_asym(d)]] is continuous) that, per
-    the discussion at the top of this file, is deliberately not formalized
-    here. *)
+    coupling -- [Cost.Tc_attained] below. *)
 Local Open Scope ring_scope.
 Theorem coupling_Pasym_zero_eq (d : nat) (rho sigma : 'M[C]_d)
     (tau : 'M[C]_(d * d)) :
@@ -166,212 +201,30 @@ rewrite HFtauF => HptRL.
 by rewrite -HptR -HptL HptRL.
 Qed.
 
-(** The couplings of [(rho, sigma)] form a compact subset of
-    [ 'M[C]_(d * d) ] -- the attainment half of Definition 1.1's [min]
-    (the other half, that the objective [tau |-> Tr[tau P_asym(d)]] is
-    continuous, is not yet formalized; see [Compactness.v] for the
-    infrastructure this builds on). [QCouplings rho sigma] unfolds to a
-    conjunction of exactly four predicates on [tau] -- [is_density tau]
-    (itself [hermsymmx] /\ [psdmx] /\ trace-one), [ptraceR tau = rho], and
-    [ptraceL tau = sigma] -- each of which [Compactness.v] already shows
-    cuts out a closed set, so [QCouplings rho sigma] is a finite
-    intersection of closed sets ([QCouplings_closed]); it is also bounded
-    ([QCouplings_bounded], via [Compactness.is_density_mx_norm_le1]: every
-    density operator, regardless of marginals, already has [mx_norm <= 1]).
-    Closed and bounded gives compact via [Compactness.mx_bounded_closed_compact]. *)
-Lemma QCouplings_closed (d : nat) (rho sigma : 'M[C]_d) :
-  closed (QCouplings rho sigma : set 'M[C^o]_(d * d)).
-Proof.
-have -> : (QCouplings rho sigma : set 'M[C^o]_(d * d)) =
-    [set tau : 'M[C^o]_(d * d) | tau \is hermsymmx] `&`
-    [set tau | psdmx tau] `&`
-    [set tau | \tr tau = 1] `&`
-    [set tau | ptraceR tau = rho] `&`
-    [set tau | ptraceL tau = sigma].
-  apply/seteqP; split => tau.
-    by move=> [[Hh [Hp Ht]] [HR HL]].
-  by move=> [[[[Hh Hp] Ht] HR] HL]; split; [split=>//; split | split].
-apply: closedI; last exact: ptraceL_fiber_closed.
-apply: closedI; last exact: ptraceR_fiber_closed.
-apply: closedI; last exact: trace_eq1_closed.
-apply: closedI; [exact: hermsymmx_closed | exact: psdmx_closed].
-Qed.
-
-Lemma QCouplings_bounded (d : nat) (rho sigma : 'M[C]_d) :
-  bounded_set (QCouplings rho sigma : set 'M[C^o]_(d * d)).
-Proof.
-exists 1; split; first exact: real1.
-move=> x x1 tau [Hdens _] /=.
-apply: (le_trans (is_density_mx_norm_le1 Hdens)).
-exact: ltW.
-Qed.
-
-Theorem QCouplings_compact (d : nat) (rho sigma : 'M[C]_d) :
-  compact (QCouplings rho sigma : set 'M[C^o]_(d * d)).
-Proof.
-apply: mx_bounded_closed_compact.
-  exact: QCouplings_bounded.
-exact: QCouplings_closed.
-Qed.
-
-(** The objective [tau |-> Tr[tau P_asym(d)]] of Definition 1.1's [min] is
-    continuous, real part included: it is the composite of [tau |-> tau *m
-    Pasym d] (continuous, [mulmx_continuous_right] with the fixed matrix
-    [Pasym d] on the right), [\tr] ([mxtrace_continuous]), and [Re]
-    ([Re_continuous]). Together with [QCouplings_compact] above, this gives
-    the attainment half of Definition 1.1's [min] in full: a continuous
-    real-valued function on a compact set attains its infimum. *)
-Lemma objective_continuous (d : nat) :
-  continuous (fun tau : 'M[C^o]_(d*d) => complex.Re (\tr (tau *m Pasym d)) : R^o).
-Proof.
-move=> tau0.
-apply: (continuous_comp
-    (f := fun tau : 'M[C^o]_(d*d) => tau *m Pasym d : 'M[C^o]_(d*d))
-    (g := fun M : 'M[C^o]_(d*d) => complex.Re (\tr M) : R^o)).
-  exact: mulmx_continuous_right.
-apply: (continuous_comp
-    (f := fun M : 'M[C^o]_(d*d) => \tr M : C^o)
-    (g := fun z : C^o => complex.Re (z:C) : R^o)).
-  exact: mxtrace_continuous.
-exact: Re_continuous.
-Qed.
-
-(** Definition 1.1's [min] is genuinely attained: the infimum defining [T]
-    is realized by some coupling [tau0], not merely approached. Assembles
-    [QCouplings_compact] (the coupling set is compact) with
-    [objective_continuous] (the objective is continuous) via the Extreme
-    Value Theorem ([compact_EVT_min], from mathcomp-analysis's [derive.v] --
-    despite living alongside Rolle/MVT there, it needs no derivatives).
-
-    The only wrinkle is connecting [T]'s [\bar R]-valued [ereal_inf] to the
-    plain real minimum [compact_EVT_min] hands back: nonemptiness of
-    [QCouplings rho sigma] is extracted from [T rho sigma = 0] itself
-    (rather than exhibited by a separate witness) via the convention
+(** Definition 1.1's [min] is genuinely attained and pinned to [0] whenever
+    [T rho sigma = 0]: [Cost.Tc_attained] (the generalized attainment
+    theorem -- compactness of the coupling set plus continuity of the
+    objective, neither of which cares what the fixed matrix [Pasym d] is)
+    supplies a coupling [tau0] realizing [T rho sigma] exactly, and
+    nonemptiness of the coupling set (which [Tc_attained] needs) is
+    extracted from [T rho sigma = 0] itself via the convention
     [ereal_inf set0 = +oo] ([ereal_inf0]) -- an empty coupling set would
-    force [T rho sigma = +oo <> 0]; and the attained value [f tau0] is
-    pinned to exactly [0] by squeezing it between the two directions of
-    [ereal_inf]'s defining property ([ereal_inf_lbound], the lower bound,
-    and [ereal_infP], the greatest-lower-bound direction), each applied
-    against the hypothesis [T rho sigma = 0]. *)
+    force [T rho sigma = +oo <> 0]. Feeding the resulting witness
+    [Tr[tau0 P_asym(d)] = 0] into [coupling_Pasym_zero_eq] finishes the
+    argument. *)
 Local Open Scope ereal_scope.
 Theorem T_zero_eq (d : nat) (rho sigma : 'M[C]_d) : T rho sigma = 0 -> rho = sigma.
 Proof.
-rewrite /T => HT0.
-set f := fun tau : 'M[C]_(d*d) => (complex.Re (\tr (tau *m Pasym d)))%:E.
-have HSne : [set f tau | tau in QCouplings rho sigma] !=set0.
+move=> HT0.
+have HT0' : Tc Pasym rho sigma = 0 := HT0.
+have HSne : [set (complex.Re (\tr (tau *m Pasym d)))%:E | tau in QCouplings rho sigma] !=set0.
   apply: contrapT => /nonemptyPn HS0.
-  by move: HT0; rewrite HS0 ereal_inf0 => HT0'.
-have Hne : (QCouplings rho sigma : set 'M[C^o]_(d*d)) !=set0.
-  exact: nonempty_image HSne.
-have Hcompact : compact (QCouplings rho sigma : set 'M[C^o]_(d * d)).
-  exact: QCouplings_compact.
-have Hcont : {within (QCouplings rho sigma : set 'M[C^o]_(d*d)),
-    continuous (fun tau => complex.Re (\tr (tau *m Pasym d)) : R^o)}.
-  apply: continuous_subspaceT; exact: objective_continuous.
-have [tau0 Htau0in Htau0min] := compact_EVT_min Hne Hcompact Hcont.
-move: Htau0in; rewrite inE => Htau0in.
-have Hle0 : f tau0 <= 0.
-  rewrite -HT0; apply/ereal_infP => y [t Ht <-].
-  rewrite lee_fin; apply: Htau0min; by rewrite inE.
-have H0le : 0 <= f tau0.
-  rewrite -HT0; apply: ereal_inf_lbound.
-  by exists tau0.
-have Hf0 : f tau0 = 0 :> \bar R.
-  by apply/eqP; rewrite eq_le Hle0 H0le.
-have Hf0' := EFin_inj Hf0.
-case: Htau0in => [Hdens [HptR HptL]].
-exact: (coupling_Pasym_zero_eq Hdens HptR HptL Hf0').
-Qed.
-
-(** The quantum optimal transport cost is always nonnegative: every term
-    [Tr[tau P_asym(d)]] of the infimum defining [T] is, since [tau] and
-    [P_asym(d)] are both PSD ([SymAsym.Re_tr_Pasym_ge0]). The converse
-    direction of [T_zero_eq]'s statement, and the easy half of
-    [T_diag_zero] below. *)
-Theorem T_ge0 (d : nat) (rho sigma : 'M[C]_d) : (0 : \bar R) <= T rho sigma.
-Proof.
-rewrite /T; apply/ereal_infP => y [tau Htau <-].
-case: Htau => [[_ [tau_psd _]] _].
-rewrite lee_fin; exact: Re_tr_Pasym_ge0.
-Qed.
-
-(** [T] vanishes between a state and itself: the converse of [T_zero_eq]'s
-    conclusion for [sigma = rho], and unlike [T_zero_eq] this direction
-    needs no compactness/attainment argument -- an explicit witness
-    coupling suffices.
-
-    The witness: diagonalize [rho] via mathcomp's spectral theorem
-    ([spectral.orthomx_spectralP]) as [rho = P^t* *m diag_mx sp *m P] with
-    [P] unitary, expand this ([PSD.spectral_sum_eq]) as a mixture [rho =
-    sum_i sp_i (row_i P)^t* *m (row_i P)] over the orthonormal rows of [P],
-    and couple each term to itself via [SymAsym.diag_kron_ptraceR]/[_ptraceL]:
-    [tau := sum_i sp_i *: ((row_i P *t* row_i P)^t* *m (row_i P *t*
-    row_i P))] then has both marginals equal to [rho] and, by
-    [SymAsym.diag_kron_Pasym0], satisfies [tau *m Pasym d = 0] outright (so
-    in particular [Tr[tau P_asym(d)] = 0]) -- termwise, since each [row_i P
-    *t* row_i P] is individually fixed by the flip [F_d], being built from
-    two copies of the same vector. The eigenvalues [sp_i] are nonnegative
-    because [rho] is PSD (via [PSD.psd_conj] applied to the unitary
-    conjugation [P *m rho *m P^t* = diag_mx sp]), which is what makes [tau]
-    itself PSD (hence a genuine coupling, together with its trace being [1]
-    via [Tensor.ptraceR_trace]). *)
-Theorem T_diag_zero (d : nat) (rho : 'M[C]_d) : is_density rho -> T rho rho = 0.
-Proof.
-move=> Hdens.
-have [Hherm [Hpsd Htr1]] := Hdens.
-have Hnorm : rho \is normalmx := hermitian_normalmx Hherm.
-have HPunit : spectralmx rho \is unitarymx := spectral_unitarymx rho.
-have HPinv : invmx (spectralmx rho) = (spectralmx rho)^t* := invmx_unitary HPunit.
-have Hspec : rho = (spectralmx rho)^t* *m diag_mx (spectral_diag rho) *m spectralmx rho.
-  by rewrite -HPinv; apply/orthomx_spectralP.
-have HPP : spectralmx rho *m (spectralmx rho)^t* = 1%:M.
-  by apply/eqP; move: HPunit; rewrite qualifE.
-have HDeq : spectralmx rho *m rho *m (spectralmx rho)^t* = diag_mx (spectral_diag rho).
-  rewrite {2}Hspec.
-  rewrite mulmxA mulmxA.
-  rewrite HPP mul1mx -mulmxA HPP mulmx1.
-  by [].
-have HDpsd : psdmx (diag_mx (spectral_diag rho)).
-  by rewrite -HDeq; exact: psd_conj.
-have Hspnn : forall i : 'I_d, (0 <= spectral_diag rho ord0 i)%R.
-  move=> i.
-  have H := mx_diag_ge0 i HDpsd.
-  move: H.
-  rewrite mxE.
-  by rewrite eqxx mulr1n.
-pose w := fun i : 'I_d => row i (spectralmx rho).
-pose tau : 'M[C]_(d*d) := (\sum_(i < d) spectral_diag rho ord0 i *: ((w i *t* w i)^t* *m (w i *t* w i)))%R.
-have Hwnorm : forall i, (w i *m (w i)^t*) ord0 ord0 = 1%R.
-  move=> i; exact: row_unitary_norm1.
-have HptR : ptraceR tau = rho.
-  rewrite /tau ptraceR_sum.
-  under eq_bigr => i _ do rewrite ptraceR_scale diag_kron_ptraceR //.
-  by rewrite -spectral_sum_eq -Hspec.
-have HptL : ptraceL tau = rho.
-  rewrite /tau ptraceL_sum.
-  under eq_bigr => i _ do rewrite ptraceL_scale diag_kron_ptraceL //.
-  by rewrite -spectral_sum_eq -Hspec.
-have HtauP0 : tau *m Pasym d = 0%R.
-  rewrite /tau mulmx_suml.
-  under eq_bigr => i _ do rewrite -scalemxAl diag_kron_Pasym0 scaler0.
-  by rewrite big1.
-have Hherm_tau : tau \is hermsymmx.
-  rewrite /tau; apply: herm_sum => i.
-  apply: herm_scale_real; first exact/geC0_conj/Hspnn.
-  rewrite herm_eq trmxC_mul trmxCK.
-  by [].
-have Hpsd_tau : psdmx tau.
-  rewrite /tau; apply: psd_sum => i.
-  apply: psd_scale; first exact: Hspnn.
-  exact: rv_outer_psd.
-have Htr_tau : \tr tau = 1%R.
-  by rewrite -ptraceR_trace HptR.
-have Hdens_tau : is_density tau.
-  by split; [exact: Hherm_tau | split; [exact: Hpsd_tau | exact: Htr_tau]].
-have HRe0 : complex.Re (\tr (tau *m Pasym d)) = 0%R.
-  by rewrite HtauP0 mxtrace0.
-apply/eqP; rewrite eq_le; apply/andP; split; last exact: T_ge0.
-rewrite /T; apply: ereal_inf_lbound.
-exists tau; last by rewrite HRe0.
-by split; [exact: Hdens_tau | split; [exact: HptR | exact: HptL]].
+  by move: HT0'; rewrite /Tc HS0 ereal_inf0.
+have Hne : QCouplings rho sigma !=set0 := nonempty_image HSne.
+have [tau0 Htau0in HTeq] := Tc_attained Pasym Hne.
+rewrite HT0' in HTeq.
+move/esym: HTeq => HTeq2.
+have Hf0 := EFin_inj HTeq2.
+move: Htau0in; rewrite inE => -[Hdens [HptR HptL]].
+exact: (coupling_Pasym_zero_eq Hdens HptR HptL Hf0).
 Qed.

@@ -582,3 +582,83 @@ have -> : (row i P *m (row i P)^t*) ord0 ord0 = (P *m P^t*) i i.
   by rewrite !mxE.
 by rewrite HP mxE eqxx.
 Qed.
+
+(** ** The trace of a product of two PSD matrices is nonnegative
+
+    A generalization of [SymAsym.Re_tr_Pasym_ge0] from the specific
+    idempotent projector [Pasym d] to an arbitrary PSD matrix: nonnegativity
+    of [Tr[A B]] for PSD [A], [B] has nothing to do with the flip or with
+    idempotence at all. [Re_tr_Pasym_ge0]'s proof is the special-case
+    "idempotency trick" -- [\tr (tau *m Pasym d) = \tr (Pasym d *m tau *m
+    Pasym d)] by cyclicity and [Pasym_idem], and the right-hand side is a
+    trace of a PSD matrix ([psd_conj]) -- which only works because [Pasym d]
+    is a projector. The general case instead diagonalizes [A] via the
+    spectral theorem, exactly as
+    [QuantumOptimalTransport.T_diag_zero]'s witness construction diagonalizes
+    a density operator: writing [A = P^t* *m diag_mx sp *m P] with [P]
+    unitary and [sp] the (necessarily nonnegative, since [A] is PSD)
+    spectrum, cyclicity turns [Tr[A B]] into [Tr[diag_mx sp *m (P *m B *m
+    P^t* )]], a sum [sp_i * (P *m B *m P^t* )_{ii}] of products of
+    nonnegative terms ([sp_i] from [A]'s positivity, the diagonal entries of
+    [P *m B *m P^t* ] from [B]'s positivity, via [psd_conj] and
+    [row_diag_entry]). *)
+
+(** The trace of [diag_mx sp *m Q] is a sum of the pairwise products of
+    [sp]'s entries with [Q]'s diagonal entries, so it is nonnegative whenever
+    both are. The elementary arithmetic core of [psd_trace_mul_ge0]. *)
+Lemma trace_mul_diag_ge0 (n : nat) (sp : 'rV[C]_n) (Q : 'M[C]_n) :
+  (forall i, 0 <= sp ord0 i) -> (forall i, 0 <= Q i i) ->
+  0 <= \tr (diag_mx sp *m Q).
+Proof.
+move=> Hsp HQ.
+rewrite /mxtrace.
+under eq_bigr => i _ do rewrite mul_diag_mx mxE.
+apply: sumr_ge0 => i _.
+exact: mulr_ge0 (Hsp i) (HQ i).
+Qed.
+
+Lemma psd_trace_mul_ge0 (n : nat) (A B : 'M[C]_n) :
+  psdmx A -> A \is hermsymmx -> psdmx B -> 0 <= \tr (A *m B).
+Proof.
+move=> Apsd Aherm Bpsd.
+have Hnorm : A \is normalmx := hermitian_normalmx Aherm.
+have HPunit : spectralmx A \is unitarymx := spectral_unitarymx A.
+have HPinv : invmx (spectralmx A) = (spectralmx A)^t* := invmx_unitary HPunit.
+have Hspec : A = (spectralmx A)^t* *m diag_mx (spectral_diag A) *m spectralmx A.
+  by rewrite -HPinv; apply/orthomx_spectralP.
+have HPP : spectralmx A *m (spectralmx A)^t* = 1%:M.
+  by apply/eqP; move: HPunit; rewrite qualifE.
+have HDeq : spectralmx A *m A *m (spectralmx A)^t* = diag_mx (spectral_diag A).
+  rewrite {2}Hspec mulmxA mulmxA HPP mul1mx -mulmxA HPP mulmx1.
+  by [].
+have HDpsd : psdmx (diag_mx (spectral_diag A)).
+  by rewrite -HDeq; exact: psd_conj.
+have Hspnn : forall i : 'I_n, 0 <= spectral_diag A ord0 i.
+  move=> i; have H := mx_diag_ge0 i HDpsd.
+  by move: H; rewrite mxE eqxx mulr1n.
+pose P := spectralmx A.
+pose Q := P *m B *m P^t*.
+have HQdiag : forall i, 0 <= Q i i.
+  move=> i; rewrite -row_diag_entry; exact: Bpsd.
+have Htr : \tr (A *m B) = \tr (diag_mx (spectral_diag A) *m Q).
+  have -> : A *m B = (spectralmx A)^t* *m (diag_mx (spectral_diag A) *m spectralmx A *m B).
+    by rewrite {1}Hspec !mulmxA.
+  rewrite mxtrace_mulC.
+  congr (\tr _).
+  rewrite /Q !mulmxA.
+  by [].
+rewrite Htr.
+apply: trace_mul_diag_ge0 => //.
+Qed.
+
+(** Restated with [complex.Re], matching the shape [T]/[Tc]'s objective
+    actually needs (the trace is already real here, but that fact is not
+    separately recorded -- [lecE] gives both at once). *)
+Lemma Re_psd_trace_mul_ge0 (n : nat) (A B : 'M[C]_n) :
+  psdmx A -> A \is hermsymmx -> psdmx B -> 0 <= complex.Re (\tr (A *m B)).
+Proof.
+move=> Apsd Aherm Bpsd.
+have H := psd_trace_mul_ge0 Apsd Aherm Bpsd.
+move: H; rewrite lecE => /andP[_ H].
+by [].
+Qed.
