@@ -482,3 +482,410 @@ apply/seteqP; split.
   rewrite Erho Esigma in Hsub.
   exact: Hsub.
 Qed.
+
+(** ** Joint convexity, for any fixed cost operator scheme
+
+    Sam Cole, Michał Eckstein, Shmuel Friedland, Karol Życzkowski, "On
+    Quantum Optimal Transport" (Math. Phys. Anal. Geom. 26:14, 2023;
+    arXiv:2102.03086; PDF in docs/papers), Proposition 2.2: for a fixed cost
+    operator [C], the map [(ρ_A, ρ_B) |-> T_C(ρ_A, ρ_B)] is jointly convex --
+    stated there for a two-term combination [a ρ_A + (1-a) σ_A],
+    [a ρ_B + (1-a) σ_B], [0 < a < 1]. The proof: given optimal couplings
+    [ρ_AB] of [(ρ_A, ρ_B)] and [σ_AB] of [(σ_A, σ_B)], the combination
+    [τ_AB := a ρ_AB + (1-a) σ_AB] is itself a coupling of the combined
+    marginals, with objective value exactly the same convex combination
+    [a Tr[Cρ_AB] + (1-a) Tr[Cσ_AB]] -- both facts because [Tr B(·)],
+    [Tr A(·)], and [τ |-> Tr[Cτ]] are all *linear*, so a convex combination
+    of couplings is again a coupling of the convex combination of the
+    marginals, with the objective value forced along for the ride. The
+    minimal characterization of [T_C] (here, [ereal_inf_lbound]) then turns
+    that witnessed value into the convexity inequality.
+
+    Unlike [Pasym]-specific results elsewhere in this file, this needs no
+    hypothesis on [W] at all -- like [Tc_attained], it is a fact about the
+    linear structure of [QCouplings] and the objective, not about [W]'s
+    identity. It is proved here directly for an *n*-ary convex combination
+    over an arbitrary finite index [k] (Cole's two-term statement is the
+    case [k := 2]), since that is the form [Tc_mixed_unitary_monotone]
+    below actually needs, and the proof is no harder than the two-term
+    case: [PSD.psd_sum]/[PSD.herm_sum] and [Tensor.ptraceR_sum]/
+    [Tensor.ptraceL_sum] already give the closure properties for an
+    arbitrary finite sum, not just a pair.
+
+    The weights [p i] are taken in [C] (as e.g. [PSD.spectral_diag] values
+    already are elsewhere in this development), constrained to be
+    nonnegative in the (real-compatible) order on [C] -- which, by
+    [PSD.geC0_conj], already forces each [p i] to be real. *)
+
+Local Open Scope ring_scope.
+
+(** [complex.Re] distributes over a finite sum -- immediate from [complex.Re]
+    being a componentwise projection of [+] on [R[i]]. *)
+Lemma Re_sum (k : nat) (F : 'I_k -> C) :
+  complex.Re (\sum_i F i) = (\sum_i complex.Re (F i))%R.
+Proof.
+elim/big_rec2: _ => [|i x y _ <-] //=.
+by case: (F i) => rx ix; case: y => ry iy.
+Qed.
+
+(** If [c] is real (in the sense [conjC c = c]), multiplying by it commutes
+    with taking the real part: [Re (c * z) = Re c * Re z]. Used to turn a
+    weighted sum of complex trace values, weighted by nonnegative (hence
+    real) [p i], into a weighted sum of their real parts. *)
+Lemma Re_mul_realL (c z : C) :
+  conjC c = c -> complex.Re (c * z) = (complex.Re c * complex.Re z)%R.
+Proof.
+case: c => rc ic; case: z => rz iz /=.
+move=> Heq.
+have Hic0 : ic = 0%R.
+  move: Heq => /=.
+  case=> Hic0.
+  move: Hic0 => /eqP.
+  rewrite eq_sym -subr_eq0 opprK -mulr2n mulrn_eq0 orbC /=.
+  by case/orP=> [/eqP //|].
+by rewrite Hic0 mul0r subr0.
+Qed.
+
+(** [\tr] distributes over a finite sum of matrices -- the [mxtrace]
+    analogue of [Re_sum], by the same additive-morphism argument
+    ([mxtraceD]/[mxtrace0] in place of complex addition). *)
+Lemma mxtrace_sum (n k : nat) (F : 'I_k -> 'M[C]_n) :
+  \tr (\sum_i F i) = (\sum_i \tr (F i))%R.
+Proof.
+elim/big_rec2: _ => [|i x y _ <-].
+  by rewrite mxtrace0.
+by rewrite mxtraceD.
+Qed.
+
+Local Open Scope ereal_scope.
+
+(** The core of joint convexity: given *any* witnessing couplings [tau i]
+    (not necessarily optimal) of each [(rho i, sigma i)], their
+    [p]-weighted combination witnesses that [Tc W] at the [p]-weighted
+    combination of marginals is at most the [p]-weighted combination of the
+    [tau i]'s own objective values -- Cole Proposition 2.2's argument,
+    generalized from a pair to an arbitrary finite family and stripped of
+    the optimality assumption on the [tau i] (optimality is exactly what
+    turns this into an inequality against [Tc W (rho i) (sigma i)] itself;
+    see [Tc_convex] below). *)
+Theorem Tc_convex_witness (W : forall d, 'M[C]_(d * d)) (d k : nat)
+    (p : 'I_k -> C) (Hp0 : forall i, (0 <= p i)%R) (Hp1 : (\sum_i p i = 1)%R)
+    (rho sigma : 'I_k -> 'M[C]_d) (tau : 'I_k -> 'M[C]_(d * d))
+    (Htau : forall i, tau i \in QCouplings (rho i) (sigma i)) :
+  Tc W (\sum_i p i *: rho i) (\sum_i p i *: sigma i) <=
+    (\sum_i complex.Re (p i) * complex.Re (\tr (tau i *m W d)))%:E.
+Proof.
+pose combined := (\sum_i p i *: tau i)%R.
+have Htau' : forall i, is_density (tau i) /\ ptraceR (tau i) = rho i /\ ptraceL (tau i) = sigma i.
+  move=> i; move: (Htau i); by rewrite inE.
+have Hherm : combined \is hermsymmx.
+  apply: herm_sum => i; apply: herm_scale_real; first exact/geC0_conj/Hp0.
+  by case: (Htau' i) => [[]].
+have Hpsd : psdmx combined.
+  apply: psd_sum => i; apply: psd_scale; first exact: Hp0.
+  by case: (Htau' i) => [[_ []]].
+have Htr : \tr combined = 1%R.
+  rewrite /combined mxtrace_sum.
+  under eq_bigr => i _ do rewrite mxtraceZ.
+  have -> : (\sum_i p i * \tr (tau i))%R = (\sum_i p i * 1)%R.
+    apply: eq_bigr => i _; congr (p i * _)%R.
+    by case: (Htau' i) => [[_ [_ ->]]].
+  have -> : (\sum_i p i * 1)%R = (\sum_i p i)%R.
+    by apply: eq_bigr => i _; rewrite mulr1.
+  exact: Hp1.
+have Hdens : is_density combined.
+  by split; [exact: Hherm | split; [exact: Hpsd | exact: Htr]].
+have HptR : ptraceR combined = (\sum_i p i *: rho i)%R.
+  rewrite /combined ptraceR_sum.
+  apply: eq_bigr => i _; rewrite ptraceR_scale.
+  by case: (Htau' i) => [_ [-> _]].
+have HptL : ptraceL combined = (\sum_i p i *: sigma i)%R.
+  rewrite /combined ptraceL_sum.
+  apply: eq_bigr => i _; rewrite ptraceL_scale.
+  by case: (Htau' i) => [_ [_ ->]].
+have Hmem : combined \in QCouplings (\sum_i p i *: rho i)%R (\sum_i p i *: sigma i)%R.
+  by rewrite inE; split; [exact: Hdens | split].
+have Hobj : \tr (combined *m W d) = (\sum_i p i * \tr (tau i *m W d))%R.
+  rewrite /combined mulmx_suml mxtrace_sum.
+  apply: eq_bigr => i _.
+  by rewrite -scalemxAl mxtraceZ.
+rewrite /Tc; apply: ereal_inf_lbound.
+exists combined.
+  by move: Hmem; rewrite inE.
+congr (_%:E).
+rewrite Hobj Re_sum.
+apply: eq_bigr => i _.
+exact: Re_mul_realL _ _ (geC0_conj (Hp0 i)).
+Qed.
+
+(** Joint convexity proper (Cole Proposition 2.2, generalized to an
+    [k]-ary convex combination): specializing [Tc_convex_witness] to
+    couplings [tau i] attaining [Tc W (rho i) (sigma i)] exactly
+    ([Tc_attained]) turns the bound against the [tau i]'s objective values
+    into a bound against [Tc W (rho i) (sigma i)] itself. Needs, for each
+    [i], that [QCouplings (rho i) (sigma i)] is nonempty -- [Tc_attained]'s
+    own hypothesis -- since [Tc W] of an empty coupling set is [+oo] by
+    convention, at which point no finite witness of the kind
+    [Tc_convex_witness] builds exists. *)
+Theorem Tc_convex (W : forall d, 'M[C]_(d * d)) (d k : nat)
+    (p : 'I_k -> C) (Hp0 : forall i, (0 <= p i)%R) (Hp1 : (\sum_i p i = 1)%R)
+    (rho sigma : 'I_k -> 'M[C]_d)
+    (Hne : forall i, QCouplings (rho i) (sigma i) !=set0) :
+  Tc W (\sum_i p i *: rho i) (\sum_i p i *: sigma i) <=
+    \sum_i (complex.Re (p i))%:E * Tc W (rho i) (sigma i).
+Proof.
+pose tau := fun i => projT1 (cid2 (Tc_attained W (Hne i))).
+have Htau : forall i, tau i \in QCouplings (rho i) (sigma i).
+  move=> i; rewrite /tau; by case: (cid2 (Tc_attained W (Hne i))).
+have HtauE : forall i, Tc W (rho i) (sigma i) = (complex.Re (\tr (tau i *m W d)))%:E.
+  move=> i; rewrite /tau; by case: (cid2 (Tc_attained W (Hne i))).
+have -> : \sum_i (complex.Re (p i))%:E * Tc W (rho i) (sigma i) =
+    (\sum_i complex.Re (p i) * complex.Re (\tr (tau i *m W d)))%:E.
+  rewrite -sumEFin.
+  apply: eq_bigr => i _.
+  by rewrite HtauE EFinM.
+apply: Tc_convex_witness.
+exact: Hp0.
+exact: Hp1.
+exact: Htau.
+Qed.
+
+(** ** Monotonicity under mixed unitary channels
+
+    A *mixed unitary channel* is a channel of the form
+    [Φ(ρ) = Σ_i p_i U_i ρ U_i^†] for a probability distribution [(p_i)] and
+    unitaries [(U_i)] -- a convex combination of unitary conjugations.
+    [Tc W] is monotone under any such channel, for any cost operator scheme
+    [W] invariant under [U *t* U] conjugation ([unitary_inv], the same
+    hypothesis [Tc_unitary_inv] needs): applying [Φ] to both [ρ] and [σ]
+    can only decrease the cost between them.
+
+    This is exactly the two facts proved above, composed the way the
+    informal argument goes: since each branch [(U_i ρ U_i^†, U_i σ U_i^†)]
+    has *the same* [Tc W] value as [(ρ, σ)] itself ([Tc_unitary_inv]),
+    joint convexity ([Tc_convex]) bounds [Tc W] at the [p]-weighted mixture
+    of the branches by the [p]-weighted mixture of their (identical)
+    values, i.e. by [Tc W rho sigma] itself:
+
+      [Tc W (Φρ, Φσ) <=_{Tc_convex} Σ_i p_i · Tc W (U_i ρ U_i^†, U_i σ U_i^†)
+                      =_{Tc_unitary_inv, termwise} Σ_i p_i · Tc W (ρ, σ)
+                      =_{Σ p_i = 1} Tc W (ρ, σ)].
+
+    Any two density operators [rho], [sigma] admit a coupling to begin
+    with -- witnessed by the product state [rho *t* sigma] itself
+    ([kron_mem_QCouplings] below) -- so the side condition needed is simply
+    that [rho], [sigma] are density operators (each branch's coupling set
+    is then nonempty too, via [QCouplings_unitary_nonempty], by conjugating
+    a witness coupling of [(rho, sigma)] by [U_i *t* U_i]). *)
+
+Local Open Scope ring_scope.
+
+(** ** The Kronecker product of two density operators is a coupling
+
+    [rho *t* sigma] is always a valid coupling of [(rho, sigma)] when both
+    are density operators: its marginals are [rho] and [sigma] exactly
+    ([ptraceR_kron]/[ptraceL_kron] below, specialized to unit trace), and it
+    is itself a density operator ([psd_kron] for positive semidefiniteness,
+    via the spectral decomposition of each factor). This is the fact
+    [docs/foundations.md] flagged as not yet formalized ("kronmx/ptraceL/
+    ptraceR are mutually consistent"); it is what lets
+    [Tc_mixed_unitary_monotone]/[QuantumOptimalTransport.T_mixed_unitary_monotone]
+    take [is_density] hypotheses on [rho]/[sigma] directly, rather than
+    carrying [QCouplings rho sigma !=set0] as an unexplained side condition. *)
+
+(** The partial trace of a Kronecker product [A *t* B], tracing out the
+    second factor: entry [(i, j)] sums [(A *t* B) (mxvec_index i k)
+    (mxvec_index j k)] over [k], which [Tensor.kronmxE] computes as
+    [A i j * B k k], so the sum telescopes to [A i j * Tr B]. *)
+Lemma ptraceR_kron (d : nat) (A B : 'M[C]_d) : ptraceR (A *t* B) = (\tr B) *: A.
+Proof.
+apply/matrixP => i j; rewrite !mxE.
+under eq_bigr => k _ do rewrite kronmxE.
+by rewrite -mulr_sumr mulrC.
+Qed.
+
+(** ... and the mirror fact for [ptraceL], tracing out the first factor. *)
+Lemma ptraceL_kron (d : nat) (A B : 'M[C]_d) : ptraceL (A *t* B) = (\tr A) *: B.
+Proof.
+apply/matrixP => i j; rewrite !mxE.
+under eq_bigr => k _ do rewrite kronmxE.
+by rewrite -mulr_suml.
+Qed.
+
+(** [diag_mx sp] is PSD whenever [sp] has nonnegative entries: it is the
+    sum, over the standard basis vectors [e_i := row i 1%:M], of the PSD
+    rank-1 terms [sp_i *: (e_i^t* *m e_i)] ([PSD.rv_outer_psd]/
+    [PSD.psd_scale]/[PSD.psd_sum]) -- [PSD.spectral_sum_eq] specialized to
+    [A := 1%:M] gives exactly this decomposition of [diag_mx sp]. *)
+Lemma psd_diag_mx (n : nat) (sp : 'rV[C]_n) :
+  (forall i, 0 <= sp ord0 i) -> psdmx (diag_mx sp).
+Proof.
+move=> Hsp.
+have -> : diag_mx sp = \sum_i sp ord0 i *: ((row i (1%:M : 'M[C]_n))^t* *m row i (1%:M : 'M[C]_n)).
+  by rewrite -spectral_sum_eq trmxC1 mul1mx mulmx1.
+apply: psd_sum => i; apply: psd_scale; [exact: Hsp | exact: rv_outer_psd].
+Qed.
+
+(** The Kronecker product of two diagonal matrices is again diagonal, with
+    entries the pairwise products, indexed by [Tensor.mxvec_index] the same
+    way [Tensor.kronmx_rvE] indexes a Kronecker product of row vectors --
+    which is exactly what the proof reduces to, since [sp1]/[sp2] and
+    [sp1 *t* sp2] are themselves row vectors. *)
+Lemma diag_mx_kron (n1 n2 : nat) (sp1 : 'rV[C]_n1) (sp2 : 'rV[C]_n2) :
+  diag_mx sp1 *t* diag_mx sp2 = diag_mx (sp1 *t* sp2).
+Proof.
+apply/matrixP => a b.
+case/mxvec_indexP: a => i1 i2.
+case/mxvec_indexP: b => j1 j2.
+rewrite kronmxE !mxE.
+have kronmx_rv2E : forall (m n : nat) (w1 : 'rV[C]_m) (w2 : 'rV[C]_n) (a : 'I_m) (b : 'I_n),
+    (w1 *t* w2) ord0 (mxvec_index a b) = w1 ord0 a * w2 ord0 b.
+  move=> m n w1 w2 a b.
+  rewrite /kronmx castmxE mxE /= /mxvec_index !cast_ordK !enum_rankK /=.
+  congr (w1 _ _ * w2 _ _); apply/ord_inj => //=.
+  by rewrite ord1.
+  by rewrite ord1.
+rewrite kronmx_rv2E.
+rewrite mxvec_index_inj2.
+by case: (i1 == j1); case: (i2 == j2); rewrite ?mulr1n ?mulr0n ?mul0rn ?mul1r ?mul0r ?mulr0.
+Qed.
+
+(** [M]'s spectral decomposition, unfolded from mathcomp's
+    [orthomx_spectralP] (which is stated via [invmx]) into the more usable
+    [M = P^t* *m diag_mx (spectral_diag M) *m P] form, for [P := spectralmx
+    M] -- exactly the equation [Tc_diag_zero] establishes inline as [Hspec]
+    for a density operator, generalized to any Hermitian [M] and extracted
+    as its own lemma since [psd_kron] below needs it for *two* matrices at
+    once. *)
+Lemma spectral_decomp (d : nat) (M : 'M[C]_d) :
+  M \is hermsymmx -> M = (spectralmx M)^t* *m diag_mx (spectral_diag M) *m spectralmx M.
+Proof.
+move=> Hherm.
+have Hnorm : M \is normalmx := hermitian_normalmx Hherm.
+have HPunit : spectralmx M \is unitarymx := spectral_unitarymx M.
+have HPinv : invmx (spectralmx M) = (spectralmx M)^t* := invmx_unitary HPunit.
+rewrite -HPinv; apply/orthomx_spectralP.
+exact: Hnorm.
+Qed.
+
+(** [M]'s spectral values are nonnegative whenever [M] is Hermitian PSD:
+    exactly the computation [Tc_diag_zero] does inline (via [HDeq]/[HDpsd])
+    to get its own [Hspnn], generalized to any Hermitian PSD [M] and
+    extracted as its own lemma for reuse in [psd_kron] below. *)
+Lemma spectral_diag_nonneg (d : nat) (M : 'M[C]_d) :
+  M \is hermsymmx -> psdmx M -> forall i, 0 <= spectral_diag M ord0 i.
+Proof.
+move=> Hherm Hpsd i.
+have HPunit : spectralmx M \is unitarymx := spectral_unitarymx M.
+have HPP : spectralmx M *m (spectralmx M)^t* = 1%:M.
+  by apply/eqP; move: HPunit; rewrite qualifE.
+have HDeq : spectralmx M *m M *m (spectralmx M)^t* = diag_mx (spectral_diag M).
+  rewrite {2}(spectral_decomp Hherm).
+  rewrite mulmxA mulmxA HPP mul1mx -mulmxA HPP mulmx1.
+  by [].
+have HDpsd : psdmx (diag_mx (spectral_diag M)).
+  by rewrite -HDeq; exact: psd_conj.
+have H := mx_diag_ge0 i HDpsd.
+move: H; rewrite mxE eqxx mulr1n; by [].
+Qed.
+
+(** The Kronecker product of two PSD Hermitian matrices is PSD: diagonalize
+    each factor ([spectral_decomp]) as [A = P^t* *m Da *m P], [B = Q^t* *m
+    Db *m Q], so [A *t* B = (P *t* Q)^t* *m (Da *t* Db) *m (P *t* Q)] (two
+    applications of [Tensor.kron_mulmx] plus [Tensor.kron_trmxC]) -- a
+    congruence transform ([PSD.psd_conj]) of the diagonal matrix [Da *t*
+    Db], which [diag_mx_kron] identifies as [diag_mx (spectral_diag A *t*
+    spectral_diag B)], PSD by [psd_diag_mx] since its entries are products
+    of the nonnegative spectral values ([spectral_diag_nonneg]). *)
+Lemma psd_kron (d : nat) (A B : 'M[C]_d) :
+  A \is hermsymmx -> psdmx A -> B \is hermsymmx -> psdmx B -> psdmx (A *t* B).
+Proof.
+move=> HhA HpA HhB HpB.
+pose P := spectralmx A; pose Q := spectralmx B.
+pose Da := diag_mx (spectral_diag A); pose Db := diag_mx (spectral_diag B).
+have -> : A *t* B = (P *t* Q)^t* *m diag_mx (spectral_diag A *t* spectral_diag B) *m (P *t* Q).
+  rewrite -diag_mx_kron -/Da -/Db.
+  rewrite {1}(spectral_decomp HhA) {1}(spectral_decomp HhB) -/P -/Q.
+  rewrite -kron_mulmx.
+  rewrite -kron_mulmx -kron_trmxC -/Da -/Db.
+  by [].
+rewrite -[X in _ *m X]trmxCK.
+apply: psd_conj.
+apply: psd_diag_mx => i.
+case/mxvec_indexP: i => a b.
+rewrite kronmx_rvE.
+apply: mulr_ge0; [exact: (spectral_diag_nonneg HhA HpA a) | exact: (spectral_diag_nonneg HhB HpB b)].
+Qed.
+
+(** [rho *t* sigma] is always a coupling of [(rho, sigma)] when both are
+    density operators: Hermitian ([kron_trmxC] plus each factor's own
+    symmetry), PSD ([psd_kron]), of unit trace (via [ptraceR_trace]/
+    [ptraceR_kron]: [Tr[rho *t* sigma] = Tr[ptraceR(rho *t* sigma)] =
+    Tr[(Tr sigma) *: rho] = Tr sigma * Tr rho = 1]), with marginals [rho]
+    and [sigma] exactly ([ptraceR_kron]/[ptraceL_kron], each scaled by the
+    other factor's unit trace). *)
+Lemma kron_mem_QCouplings (d : nat) (rho sigma : 'M[C]_d) :
+  is_density rho -> is_density sigma -> QCouplings rho sigma !=set0.
+Proof.
+move=> [HhR [HpR HtR]] [HhS [HpS HtS]].
+exists (rho *t* sigma).
+have Hherm : rho *t* sigma \is hermsymmx.
+  rewrite herm_eq kron_trmxC.
+  by move: HhR HhS; rewrite !herm_eq => /eqP<- /eqP<-.
+have Htr : \tr (rho *t* sigma) = 1.
+  by rewrite -ptraceR_trace ptraceR_kron HtS mxtraceZ HtR mulr1.
+split; [split; [exact: Hherm | split; [exact: (psd_kron HhR HpR HhS HpS) | exact: Htr]] |].
+split.
+  by rewrite ptraceR_kron HtS scale1r.
+by rewrite ptraceL_kron HtR scale1r.
+Qed.
+
+(** Conjugating both marginals of a coupling problem by the same unitary
+    preserves nonemptiness of the coupling set: conjugate a witness coupling
+    of [(rho, sigma)] by [U *t* U] to get one of [(U rho U^†, U sigma U^†)],
+    using the same [kron_unitary_is_density]/[ptraceR_kron_unitary]/
+    [ptraceL_kron_unitary] facts [QCouplings_unitary_sub_W] is built from. *)
+Lemma QCouplings_unitary_nonempty (d : nat) (U : 'M[C]_d) (HU : U \is unitarymx)
+    (rho sigma : 'M[C]_d) :
+  QCouplings rho sigma !=set0 ->
+  QCouplings (U *m rho *m U^t*) (U *m sigma *m U^t*) !=set0.
+Proof.
+move=> [tau [dens [ptR ptL]]].
+exists ((U *t* U) *m tau *m (U *t* U)^t*).
+split; [exact: (kron_unitary_is_density HU dens) | split].
+  by rewrite ptraceR_kron_unitary // ptR.
+by rewrite ptraceL_kron_unitary // ptL.
+Qed.
+
+(** [Φ(ρ) = Σ_i p_i U_i ρ U_i^†]: a mixed unitary channel, applying [U i]
+    with probability [p i] and averaging the results. *)
+Definition MUChannel (d k : nat) (p : 'I_k -> C) (U : 'I_k -> 'M[C]_d)
+    (rho : 'M[C]_d) : 'M[C]_d :=
+  (\sum_i p i *: (U i *m rho *m (U i)^t*))%R.
+
+Local Open Scope ereal_scope.
+
+(** [Tc W] is monotone under any mixed unitary channel [Φ], for any [W]
+    invariant under [U *t* U] conjugation: applying the same [Φ] to both
+    [ρ] and [σ] can only decrease [Tc W (ρ, σ)]. *)
+Theorem Tc_mixed_unitary_monotone (W : forall d, 'M[C]_(d * d)) (Hinv : unitary_inv W)
+    (d k : nat) (p : 'I_k -> C) (Hp0 : forall i, (0 <= p i)%R) (Hp1 : (\sum_i p i = 1)%R)
+    (U : 'I_k -> 'M[C]_d) (HU : forall i, U i \is unitarymx)
+    (rho sigma : 'M[C]_d) (Hrho : is_density rho) (Hsigma : is_density sigma) :
+  Tc W (MUChannel p U rho) (MUChannel p U sigma) <= Tc W rho sigma.
+Proof.
+have Hne : QCouplings rho sigma !=set0 := kron_mem_QCouplings Hrho Hsigma.
+rewrite /MUChannel.
+have Hne' : forall i, QCouplings (U i *m rho *m (U i)^t*) (U i *m sigma *m (U i)^t*) !=set0.
+  move=> i; exact: QCouplings_unitary_nonempty.
+apply: (le_trans (Tc_convex W Hp0 Hp1 Hne')).
+under eq_bigr => i _ do rewrite -(Tc_unitary_inv Hinv (HU i)).
+have [tau0 _ Hz] := Tc_attained W Hne.
+rewrite Hz.
+under eq_bigr => i _ do rewrite -EFinM.
+rewrite sumEFin.
+rewrite -mulr_suml -Re_sum Hp1.
+simpl complex.Re.
+rewrite mul1r.
+exact: lexx.
+Qed.

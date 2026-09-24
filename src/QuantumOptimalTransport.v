@@ -296,3 +296,28 @@ have Hf0 := EFin_inj HTeq2.
 move: Htau0in; rewrite inE => -[Hdens [HptR HptL]].
 exact: (coupling_Pasym_zero_eq Hdens HptR HptL Hf0).
 Qed.
+
+(** ** Monotonicity under mixed unitary channels
+
+    [T] is monotone under any mixed unitary channel [Φ(ρ) = Σ_i p_i U_i ρ
+    U_i^†] ([Cost.MUChannel]): a one-line corollary of [Cost.v]'s general
+    [Cost.Tc_mixed_unitary_monotone], instantiated at [Pasym] via
+    [Pasym_unitary_inv_all] -- exactly as [T_unitary_inv] is a corollary of
+    [Cost.Tc_unitary_inv]. [Cost.Tc_mixed_unitary_monotone] is itself proved
+    by composing [Cost.Tc_convex] (Sam Cole, Michał Eckstein, Shmuel
+    Friedland, Karol Życzkowski, "On Quantum Optimal Transport", Prop. 2.2;
+    PDF in docs/papers) with [Cost.Tc_unitary_inv] -- see that theorem's
+    header comment for the argument.
+
+    The only side condition needed is that [rho], [sigma] are density
+    operators: [Cost.kron_mem_QCouplings] witnesses [QCouplings rho sigma]
+    directly by the product state [rho *t* sigma], via the partial traces
+    of a general Kronecker product ([Cost.ptraceR_kron]/[Cost.ptraceL_kron])
+    and the fact that a Kronecker product of two PSD Hermitian matrices is
+    PSD ([Cost.psd_kron]). *)
+Theorem T_mixed_unitary_monotone (d k : nat)
+    (p : 'I_k -> C) (Hp0 : forall i, (0 <= p i)%R) (Hp1 : (\sum_i p i = 1)%R)
+    (U : 'I_k -> 'M[C]_d) (HU : forall i, U i \is unitarymx)
+    (rho sigma : 'M[C]_d) (Hrho : is_density rho) (Hsigma : is_density sigma) :
+  T (MUChannel p U rho) (MUChannel p U sigma) <= T rho sigma.
+Proof. exact: (Tc_mixed_unitary_monotone Pasym_unitary_inv_all Hp0 Hp1 HU Hrho Hsigma). Qed.
