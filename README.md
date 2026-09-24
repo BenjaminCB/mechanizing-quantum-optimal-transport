@@ -20,6 +20,41 @@ just build
 `_CoqProject` and compiles, so a newly added file is picked up without a manual
 step.
 
+## Using QOT as a library in another flake
+
+This flake exposes the development as an installable Rocq package,
+`packages.<system>.default` (logical library name `QOT`, so proofs import it
+with `From QOT Require Import ...`). It carries its MathComp dependencies as
+`propagatedBuildInputs`, so a consumer only needs to list the QOT package
+itself:
+
+```nix
+{
+  inputs = {
+    nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
+    qot.url = "github:BenjaminCB/mechanizing-quantum-optimal-transport";
+  };
+
+  outputs = {nixpkgs, qot, ...}: let
+    system = "x86_64-linux";
+    pkgs = import nixpkgs {inherit system;};
+  in {
+    devShells.${system}.default = pkgs.mkShell {
+      packages = [
+        (pkgs.coqPackages.rocq-core.withPackages (ps:
+          [ps.stdlib qot.packages.${system}.default]))
+      ];
+    };
+  };
+}
+```
+
+`ps.stdlib` and `qot.packages.${system}.default` are just entries in the list
+`withPackages` takes — the QOT package does not need to come from the same
+`coqPackages` set, and its own `propagatedBuildInputs` (MathComp,
+`mathcomp-analysis`, `hierarchy-builder`, ...) are pulled in transitively.
+`nix build .#qot` builds the library standalone.
+
 ## Important
 
 The development shell uses the `coq-lsp` VS Code extension and language server.

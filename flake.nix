@@ -1,5 +1,5 @@
 {
-  description = "Rocq project template";
+  description = "Rocq/MathComp formalization of quantum optimal transport, importable as a flake";
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
@@ -27,72 +27,97 @@
         coqPackages = pkgs.coqPackages;
 
         /*
-        rocqEnv is the actual Coq/Rocq environment used by your project.
+        The Coq/Rocq libraries QOT depends on, as a plain list.
 
-        It contains:
-        - rocq (rocq compile, rocq makefile, rocq top)
-        - coq-lsp
-        - pet
-        - your Coq/Rocq libraries
-
-        This template stays minimal: the Rocq standard library and the language
-        server. Add what your development needs to the list below, then re-enter
-        the dev shell so the new libraries appear. For example:
-
+        This same list backs both `rocqEnv` (the interactive dev shell) and
+        the `qot` library derivation below (as `propagatedBuildInputs`), so a
+        flake that imports `packages.default` from this repo automatically
+        pulls in a matching set of dependencies without restating them.
+        */
+        qotDeps = with coqPackages; [
+          # MathComp: finite-dimensional linear algebra (matrices, Hermitian/
+          # sesquilinear forms, spectral theory) for density operators.
           mathcomp
           mathcomp-ssreflect
           mathcomp-algebra
-          mathcomp-order
-          mathcomp-classical
-          mathcomp-reals
+          mathcomp-field
           mathcomp-finmap
+
+          # MathComp-real-closed: R[i] complex numbers over a real closed
+          # field, needed for a genuine numClosedFieldType.
+          mathcomp-real-closed
+
+          # MathComp-analysis: classical sets and extended reals (\bar R),
+          # used to state the optimal transport cost as a genuine infimum.
           mathcomp-analysis
 
+          # Gives Stdlib's R both a realType and an rcfType instance, so
+          # R[i] is simultaneously algebraically closed (via real-closed)
+          # and supports Dedekind-complete infima (via analysis).
+          mathcomp-reals-stdlib
+
           # Reflexive ring/field/lra/nra tactics for MathComp structures.
-          # Provides mathcomp.algebra_tactics.ring and
-          # mathcomp.algebra_tactics.lra; mathcomp-zify is its dependency
-          # and is listed so the same package set supplies it.
           mathcomp-algebra-tactics
           mathcomp-zify
 
-          coquelicot
-          flocq
-          interval
-          equations
           hierarchy-builder
+        ];
+
+        /*
+        The Coq/Rocq environment used for interactive work in this repo:
+        rocq (rocq compile, rocq makefile, rocq top), coq-lsp, pet, and
+        `qotDeps` — the same libraries the `qot` package below depends on.
         */
         rocqEnv = coqPackages.rocq-core.withPackages (ps:
-          with ps; [
-            stdlib
-            coq-lsp
+          with ps; [stdlib coq-lsp] ++ qotDeps);
 
-            # MathComp: finite-dimensional linear algebra (matrices, Hermitian/
-            # sesquilinear forms, spectral theory) for density operators.
-            mathcomp
-            mathcomp-ssreflect
-            mathcomp-algebra
-            mathcomp-field
-            mathcomp-finmap
+        /*
+        The QOT library itself, as an installable Rocq package.
 
-            # MathComp-real-closed: R[i] complex numbers over a real closed
-            # field, needed for a genuine numClosedFieldType.
-            mathcomp-real-closed
+        Compiles `src/*.v` (per `_CoqProject`) and installs the resulting
+        `.vo` files under `$out/lib/coq/<rocq-version>/user-contrib/QOT`,
+        the layout `rocq-core.withPackages` expects. `propagatedBuildInputs`
+        carries `qotDeps` along, so any flake that adds this package to its
+        own `withPackages` list gets MathComp etc. for free — see the
+        `packages.default` doc comment in this flake's README for the
+        expected consumer usage.
+        */
+        qot = pkgs.stdenv.mkDerivation {
+          pname = "coq-mechanizing-quantum-optimal-transport";
+          version = "0.1.0";
 
-            # MathComp-analysis: classical sets and extended reals (\bar R),
-            # used to state the optimal transport cost as a genuine infimum.
-            mathcomp-analysis
+          src = pkgs.lib.fileset.toSource {
+            root = ./.;
+            fileset = pkgs.lib.fileset.unions [./src ./_CoqProject];
+          };
 
-            # Gives Stdlib's R both a realType and an rcfType instance, so
-            # R[i] is simultaneously algebraically closed (via real-closed)
-            # and supports Dedekind-complete infima (via analysis).
-            mathcomp-reals-stdlib
+          nativeBuildInputs = [pkgs.which];
+          buildInputs = [coqPackages.rocq-core] ++ qotDeps;
+          propagatedBuildInputs = qotDeps;
 
-            # Reflexive ring/field/lra/nra tactics for MathComp structures.
-            mathcomp-algebra-tactics
-            mathcomp-zify
+          enableParallelBuilding = true;
 
-            hierarchy-builder
-          ]);
+          buildPhase = ''
+            runHook preBuild
+            rocq makefile -f _CoqProject -o CoqMakeFile
+            make -f CoqMakeFile -j''${NIX_BUILD_CORES:-1}
+            runHook postBuild
+          '';
+
+          installPhase = ''
+            runHook preInstall
+            make -f CoqMakeFile install \
+              COQLIBINSTALL=$out/lib/coq/${coqPackages.rocq-core.rocq-version}/user-contrib
+            runHook postInstall
+          '';
+
+          meta = with pkgs.lib; {
+            description = "Rocq/MathComp formalization of quantum optimal transport";
+            homepage = "https://github.com/BenjaminCB/mechanizing-quantum-optimal-transport";
+            license = licenses.gpl3Plus;
+            platforms = coqPackages.rocq-core.meta.platforms;
+          };
+        };
 
         coqLspExtension = pkgs.vscode-utils.buildVscodeMarketplaceExtension {
           mktplcRef = {
@@ -170,7 +195,10 @@
           '';
         };
       in {
-        packages.default = pkgs.hello;
+        packages.default = qot;
+        packages.qot = qot;
+
+        checks.qot = qot;
 
         devShells.default = pkgs.mkShell {
           packages = [
