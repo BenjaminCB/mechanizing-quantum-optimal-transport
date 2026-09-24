@@ -357,3 +357,128 @@ apply/eqP; rewrite eq_le; apply/andP; split.
 - rewrite /Tc; apply/ereal_infP => y [t Ht <-].
   rewrite lee_fin; apply: Htau0min; by rewrite inE.
 Qed.
+
+(** ** Unitary invariance, under a cost operator scheme invariant under
+    [U *t* U] conjugation
+
+    The no-go theorem's argument for the invalidity of a quantum
+    Kantorovich-Rubinstein equality (see the "quantum earth mover's
+    distance" paper, docs/papers) turns on exactly this fact: applying the
+    same unitary [U] to both states being compared leaves the transport
+    cost unchanged, since the cost operator [O] itself is invariant under
+    conjugation by [U ⊗ U]. Generalizes to any cost operator scheme
+    satisfying that same invariance. *)
+
+Local Open Scope ring_scope.
+
+(** [W] is invariant under conjugation by [U *t* U] at every dimension, for
+    every unitary [U] -- the hypothesis [Tc_unitary_inv] needs. [Pasym]
+    satisfies this via [SymAsym.Pasym_kron_unitary_inv]: unfolding [Pasym
+    d] into [1%:M] and [flipmx d], the identity is trivially invariant
+    (conjugation by any unitary fixes it) and the flip is invariant because
+    it commutes with [U *t* U] ([SymAsym.flip_kron_swap], specialized to
+    two copies of the same matrix). *)
+Definition unitary_inv (W : forall d, 'M[C]_(d * d)) : Prop :=
+  forall d (U : 'M[C]_d), U \is unitarymx -> (U *t* U)^t* *m W d *m (U *t* U) = W d.
+
+(** Conjugating the coupling [tau] by [U *t* U] before pairing it with [W
+    d] under the trace changes nothing, given [W]'s invariance under [U *t*
+    U] conjugation. Generalizes [flip_trace_W] from conjugation by the
+    (involutive) flip to conjugation by an arbitrary unitary applied to
+    both tensor factors. *)
+Lemma unitary_trace_W (W : forall d, 'M[C]_(d * d)) (Hinv : unitary_inv W)
+    (d : nat) (U : 'M[C]_d) (HU : U \is unitarymx) (tau : 'M[C]_(d * d)) :
+  \tr (((U *t* U) *m tau *m (U *t* U)^t*) *m W d) = \tr (tau *m W d).
+Proof.
+have Hinv_d := Hinv d U HU.
+rewrite -mulmxA.
+rewrite -mulmxA mxtrace_mulC.
+congr (\tr _).
+rewrite -mulmxA.
+by rewrite Hinv_d.
+Qed.
+
+(** Conjugation by [U *t* U] preserves being a density operator, for [U]
+    unitary. Generalizes [SymAsym.flip_is_density] from the flip to an
+    arbitrary unitary applied to both tensor factors. *)
+Lemma kron_unitary_is_density (d : nat) (U : 'M[C]_d) (HU : U \is unitarymx) (tau : 'M[C]_(d * d)) :
+  is_density tau -> is_density ((U *t* U) *m tau *m (U *t* U)^t*).
+Proof.
+move=> [Hh [Hp Ht]]; split; [|split].
+- exact: sesq_herm.
+- exact: psd_conj.
+- have -> : \tr (U *t* U *m tau *m (U *t* U)^t*) = \tr tau.
+    by apply: unitary_conj_trace; exact: kron_unitary.
+  by rewrite Ht.
+Qed.
+
+Local Open Scope ereal_scope.
+
+(** Generalizes [QCouplings_flip_sub_W]: conjugation by [U *t* U] is a
+    bijection between the couplings of [(rho, sigma)] and those of the pair
+    obtained by conjugating each of [rho], [sigma] by [U], that leaves the
+    (generalized) objective unchanged -- using
+    [Tensor.ptraceR_kron_unitary]/[Tensor.ptraceL_kron_unitary] in place of
+    [ptraceR_flip]/[ptraceL_flip] to track the marginals, and
+    [unitary_trace_W] in place of [flip_trace_W] for the objective. *)
+Lemma QCouplings_unitary_sub_W (W : forall d, 'M[C]_(d * d)) (Hinv : unitary_inv W)
+    (d : nat) (U : 'M[C]_d) (HU : U \is unitarymx) (rho sigma : 'M[C]_d) :
+  [set (complex.Re (\tr (tau *m W d)))%:E | tau in QCouplings rho sigma] `<=`
+  [set (complex.Re (\tr (tau *m W d)))%:E | tau in QCouplings (U *m rho *m U^t*) (U *m sigma *m U^t*)].
+Proof.
+move=> y [tau [dens [ptR ptL]] <-].
+exists ((U *t* U) *m tau *m (U *t* U)^t*).
+  split; [exact: (kron_unitary_is_density HU) | split].
+    by rewrite ptraceR_kron_unitary // ptR.
+  by rewrite ptraceL_kron_unitary // ptL.
+congr (_ %:E).
+by rewrite (unitary_trace_W Hinv HU).
+Qed.
+
+Local Open Scope ring_scope.
+
+(** The conjugate transpose of a unitary matrix is itself unitary --
+    needed to run [QCouplings_unitary_sub_W] "backwards" (with [U^t*] in
+    place of [U]) in [Tc_unitary_inv], recovering the original couplings
+    from the [U]-conjugated ones. *)
+Lemma trmxC_unitary (d : nat) (U : 'M[C]_d) : U \is unitarymx -> U^t* \is unitarymx.
+Proof.
+move=> HU.
+apply/unitarymxP.
+rewrite trmxCK.
+exact: unitary_trmxCV HU.
+Qed.
+
+Local Open Scope ereal_scope.
+
+(** Generalizes [QuantumOptimalTransport.T_unitary_inv]: [Tc W] is
+    unchanged by applying the same unitary [U] to both states, for any cost
+    operator scheme [W] invariant under [U *t* U] conjugation. The two
+    inclusions of [QCouplings_unitary_sub_W] -- one with [U], one with
+    [U^t*] -- give the two directions, exactly as [Tc_sym] runs
+    [QCouplings_flip_sub_W] in both directions using that the flip is its
+    own inverse; here [U^t*] plays that role of "the inverse
+    transformation" instead. *)
+Theorem Tc_unitary_inv (W : forall d, 'M[C]_(d * d)) (Hinv : unitary_inv W)
+    (d : nat) (U : 'M[C]_d) (HU : U \is unitarymx) (rho sigma : 'M[C]_d) :
+  Tc W rho sigma = Tc W (U *m rho *m U^t*) (U *m sigma *m U^t*).
+Proof.
+rewrite /Tc; congr ereal_inf.
+apply/seteqP; split.
+- exact: (QCouplings_unitary_sub_W Hinv HU).
+- have HUt := trmxC_unitary HU.
+  have Hsub := @QCouplings_unitary_sub_W W Hinv d (U^t*) HUt
+                 (U *m rho *m U^t*) (U *m sigma *m U^t*).
+  have Erho : U^t* *m (U *m rho *m U^t*) *m (U^t*)^t* = rho.
+    rewrite trmxCK.
+    rewrite -[U^t* *m (U *m rho *m U^t*) *m U]mulmxA.
+    rewrite -[U *m rho *m U^t* *m U]mulmxA (unitary_trmxCV HU) mulmx1.
+    by rewrite mulmxA (unitary_trmxCV HU) mul1mx.
+  have Esigma : U^t* *m (U *m sigma *m U^t*) *m (U^t*)^t* = sigma.
+    rewrite trmxCK.
+    rewrite -[U^t* *m (U *m sigma *m U^t*) *m U]mulmxA.
+    rewrite -[U *m sigma *m U^t* *m U]mulmxA (unitary_trmxCV HU) mulmx1.
+    by rewrite mulmxA (unitary_trmxCV HU) mul1mx.
+  rewrite Erho Esigma in Hsub.
+  exact: Hsub.
+Qed.

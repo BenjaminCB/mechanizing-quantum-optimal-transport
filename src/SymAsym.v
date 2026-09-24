@@ -378,6 +378,50 @@ rewrite wnorm mulr1.
 by rewrite big_ord1 !mxE.
 Qed.
 
+(** ** [P_asym(d)] under unitary conjugation of both tensor factors
+
+    The two facts [QuantumOptimalTransport.T_unitary_inv] needs: applying
+    the same unitary [U] to both factors of [ℂ^d ⊗ ℂ^d] commutes with the
+    flip ([flip_kron_swap], a purely combinatorial fact about [flipmx d]
+    and [*t*] that has nothing to do with [Pasym] or unitarity), hence
+    leaves [P_asym(d)] invariant under conjugation ([Pasym_kron_unitary_inv],
+    unfolding [Pasym d] into [1%:M] and [flipmx d] and handling each
+    separately: the identity is trivially invariant, since [U *t* U] is
+    itself unitary [Tensor.kron_unitary]; the flip is invariant by
+    [flip_kron_swap] plus unitarity). *)
+
+(** [flipmx d] intertwines [A *t* B] and [B *t* A]: entrywise, both sides
+    reduce to [A p2 q1 * B p1 q2] via [Tensor.kronmxE] and
+    [flip_mul_row]/[flip_mul_col]. Specializing [A = B] gives that
+    [flipmx d] commutes with any [U *t* U]. *)
+Lemma flip_kron_swap (d : nat) (A B : 'M[C]_d) : flipmx d *m (A *t* B) = (B *t* A) *m flipmx d.
+Proof.
+apply/matrixP => p q.
+case/mxvec_indexP: p => p1 p2.
+case/mxvec_indexP: q => q1 q2.
+rewrite (flip_mul_row (A *t* B) p1 p2 (mxvec_index q1 q2)).
+rewrite (flip_mul_col (B *t* A) (mxvec_index p1 p2) q1 q2).
+rewrite kronmxE kronmxE.
+by rewrite mulrC.
+Qed.
+
+(** [P_asym(d)] is invariant under conjugation by [U *t* U] for any unitary
+    [U]: this is the algebraic core of
+    [QuantumOptimalTransport.T_unitary_inv], "the quantum optimal transport
+    cost is unchanged by applying the same unitary to both states". *)
+Lemma Pasym_kron_unitary_inv (d : nat) (U : 'M[C]_d) :
+  U \is unitarymx -> (U *t* U)^t* *m Pasym d *m (U *t* U) = Pasym d.
+Proof.
+move=> HU.
+have HUU : (U *t* U)^t* *m (U *t* U) = 1%:M.
+  exact: unitary_trmxCV (kron_unitary HU).
+have Hflip : (U *t* U)^t* *m flipmx d *m (U *t* U) = flipmx d.
+  by rewrite -mulmxA flip_kron_swap mulmxA HUU mul1mx.
+rewrite /Pasym.
+rewrite -scalemxAr -scalemxAl; congr (_ *: _).
+by rewrite mulmxBr mulmxBl mulmx1 HUU Hflip.
+Qed.
+
 Lemma diag_kron_ptraceL (d : nat) (w : 'rV[C]_d) :
   (w *m w^t*) ord0 ord0 = 1 ->
   ptraceL ((w *t* w)^t* *m (w *t* w)) = w^t* *m w.

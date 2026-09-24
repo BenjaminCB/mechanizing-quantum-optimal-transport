@@ -131,6 +131,74 @@ Proof. apply: (Tcs_sym flip_comm_Pasym). Qed.
 Theorem Ts_ge0 (d : nat) (rho sigma : 'M[C]_d) : (0 : \bar R) <= Ts rho sigma.
 Proof. apply: (Tcs_ge0 Pasym_psd_all). Qed.
 
+(** ** Unitary invariance
+
+    Applying the same unitary [U] to both states leaves the quantum
+    optimal transport cost unchanged. This is the fact the "quantum earth
+    mover's distance" no-go paper (docs/papers) leans on to characterize
+    which cost operators [O] could arise from a unitary-invariant
+    distance-like quantity via a bijection [f]: any such [O] must be left
+    invariant by conjugating with [U *t* U] for every unitary [U], which --
+    restricted to [O := Pasym d] -- is exactly [Pasym_kron_unitary_inv].
+    Here that same hypothesis is packaged as [Cost.unitary_inv] and proved
+    for [Pasym], giving [T]/[Ts] invariance as one-line corollaries of
+    [Cost.Tc_unitary_inv], exactly as [T_sym]/[Ts_sym] are corollaries of
+    [Tc_sym]. *)
+
+(** [Pasym] is invariant under [U *t* U] conjugation at every dimension,
+    for every unitary [U]: exactly [SymAsym.Pasym_kron_unitary_inv],
+    repackaged as the [Cost.unitary_inv] hypothesis expects. *)
+Lemma Pasym_unitary_inv_all : unitary_inv Pasym.
+Proof. move=> d0 U0 HU0; exact: Pasym_kron_unitary_inv HU0. Qed.
+
+(** The quantum optimal transport cost is unchanged by applying the same
+    unitary to both states. *)
+Theorem T_unitary_inv (d : nat) (U : 'M[C]_d) (HU : U \is unitarymx) (rho sigma : 'M[C]_d) :
+  T rho sigma = T (U *m rho *m U^t*) (U *m sigma *m U^t*).
+Proof. exact: (Tc_unitary_inv Pasym_unitary_inv_all HU). Qed.
+
+(** Conjugating [rho]/[sigma] by [U] before pairing each with a fixed
+    ancilla [gamma] is the same as conjugating the pairing [rho *t* gamma]
+    by the "local" unitary [U *t* 1%:M] that leaves [gamma] alone: the
+    algebraic fact [Ts_unitary_inv] needs to push [T_unitary_inv]'s
+    single-system statement through [Ts]'s outer infimum over ancillas. *)
+Lemma kron_left_unitary_conj (d D : nat) (U : 'M[C]_d) (rho : 'M[C]_d) (gamma : 'M[C]_D) :
+  (U *t* (1%:M : 'M[C]_D)) *m (rho *t* gamma) *m (U *t* (1%:M : 'M[C]_D))^t*
+  = (U *m rho *m U^t*) *t* gamma.
+Proof.
+have Htrmx1 : (1%:M : 'M[C]_D)^t* = 1%:M.
+  by apply/matrixP => i j; rewrite !mxE eq_sym conjC_nat.
+rewrite kron_mulmx mul1mx.
+rewrite kron_trmxC Htrmx1.
+rewrite kron_mulmx mulmx1.
+by [].
+Qed.
+
+(** ... and so is the stabilized cost: for each ancilla [gamma] in [Ts]'s
+    defining infimum, [T_unitary_inv] applied at the "local" unitary [U *t*
+    1%:M] (unitary by [Tensor.kron_unitary2], since [1%:M] trivially is,
+    [Tensor.unitary1]) identifies, term by term, the two terms the two
+    infima range over -- [T] of [(rho, sigma)] paired with [gamma], versus
+    [T] of the [U]-conjugated [(rho, sigma)] paired with [gamma] -- so the
+    two infima, and hence [Ts], coincide outright. *)
+Theorem Ts_unitary_inv (d : nat) (U : 'M[C]_d) (HU : U \is unitarymx) (rho sigma : 'M[C]_d) :
+  Ts rho sigma = Ts (U *m rho *m U^t*) (U *m sigma *m U^t*).
+Proof.
+rewrite /Ts /Tcs.
+congr ereal_inf.
+apply/seteqP; split.
+- move=> y [D [gamma [Hg ->]]].
+  exists D, gamma; split=>//.
+  have HV : (U *t* (1%:M : 'M[C]_D)) \is unitarymx := kron_unitary2 HU (unitary1 D).
+  rewrite (Tc_unitary_inv Pasym_unitary_inv_all HV).
+  by rewrite !kron_left_unitary_conj.
+- move=> y [D [gamma [Hg ->]]].
+  exists D, gamma; split=>//.
+  have HV : (U *t* (1%:M : 'M[C]_D)) \is unitarymx := kron_unitary2 HU (unitary1 D).
+  rewrite -(kron_left_unitary_conj U rho gamma) -(kron_left_unitary_conj U sigma gamma).
+  by rewrite -(Tc_unitary_inv Pasym_unitary_inv_all HV).
+Qed.
+
 (** ** [T rho sigma = 0 -> rho = sigma]: the one direction specific to
     [Pasym]
 
