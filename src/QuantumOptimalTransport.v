@@ -282,3 +282,96 @@ have Hf0' := EFin_inj Hf0.
 case: Htau0in => [Hdens [HptR HptL]].
 exact: (coupling_Pasym_zero_eq Hdens HptR HptL Hf0').
 Qed.
+
+(** The quantum optimal transport cost is always nonnegative: every term
+    [Tr[tau P_asym(d)]] of the infimum defining [T] is, since [tau] and
+    [P_asym(d)] are both PSD ([SymAsym.Re_tr_Pasym_ge0]). The converse
+    direction of [T_zero_eq]'s statement, and the easy half of
+    [T_diag_zero] below. *)
+Theorem T_ge0 (d : nat) (rho sigma : 'M[C]_d) : (0 : \bar R) <= T rho sigma.
+Proof.
+rewrite /T; apply/ereal_infP => y [tau Htau <-].
+case: Htau => [[_ [tau_psd _]] _].
+rewrite lee_fin; exact: Re_tr_Pasym_ge0.
+Qed.
+
+(** [T] vanishes between a state and itself: the converse of [T_zero_eq]'s
+    conclusion for [sigma = rho], and unlike [T_zero_eq] this direction
+    needs no compactness/attainment argument -- an explicit witness
+    coupling suffices.
+
+    The witness: diagonalize [rho] via mathcomp's spectral theorem
+    ([spectral.orthomx_spectralP]) as [rho = P^t* *m diag_mx sp *m P] with
+    [P] unitary, expand this ([PSD.spectral_sum_eq]) as a mixture [rho =
+    sum_i sp_i (row_i P)^t* *m (row_i P)] over the orthonormal rows of [P],
+    and couple each term to itself via [SymAsym.diag_kron_ptraceR]/[_ptraceL]:
+    [tau := sum_i sp_i *: ((row_i P *t* row_i P)^t* *m (row_i P *t*
+    row_i P))] then has both marginals equal to [rho] and, by
+    [SymAsym.diag_kron_Pasym0], satisfies [tau *m Pasym d = 0] outright (so
+    in particular [Tr[tau P_asym(d)] = 0]) -- termwise, since each [row_i P
+    *t* row_i P] is individually fixed by the flip [F_d], being built from
+    two copies of the same vector. The eigenvalues [sp_i] are nonnegative
+    because [rho] is PSD (via [PSD.psd_conj] applied to the unitary
+    conjugation [P *m rho *m P^t* = diag_mx sp]), which is what makes [tau]
+    itself PSD (hence a genuine coupling, together with its trace being [1]
+    via [Tensor.ptraceR_trace]). *)
+Theorem T_diag_zero (d : nat) (rho : 'M[C]_d) : is_density rho -> T rho rho = 0.
+Proof.
+move=> Hdens.
+have [Hherm [Hpsd Htr1]] := Hdens.
+have Hnorm : rho \is normalmx := hermitian_normalmx Hherm.
+have HPunit : spectralmx rho \is unitarymx := spectral_unitarymx rho.
+have HPinv : invmx (spectralmx rho) = (spectralmx rho)^t* := invmx_unitary HPunit.
+have Hspec : rho = (spectralmx rho)^t* *m diag_mx (spectral_diag rho) *m spectralmx rho.
+  by rewrite -HPinv; apply/orthomx_spectralP.
+have HPP : spectralmx rho *m (spectralmx rho)^t* = 1%:M.
+  by apply/eqP; move: HPunit; rewrite qualifE.
+have HDeq : spectralmx rho *m rho *m (spectralmx rho)^t* = diag_mx (spectral_diag rho).
+  rewrite {2}Hspec.
+  rewrite mulmxA mulmxA.
+  rewrite HPP mul1mx -mulmxA HPP mulmx1.
+  by [].
+have HDpsd : psdmx (diag_mx (spectral_diag rho)).
+  by rewrite -HDeq; exact: psd_conj.
+have Hspnn : forall i : 'I_d, (0 <= spectral_diag rho ord0 i)%R.
+  move=> i.
+  have H := mx_diag_ge0 i HDpsd.
+  move: H.
+  rewrite mxE.
+  by rewrite eqxx mulr1n.
+pose w := fun i : 'I_d => row i (spectralmx rho).
+pose tau : 'M[C]_(d*d) := (\sum_(i < d) spectral_diag rho ord0 i *: ((w i *t* w i)^t* *m (w i *t* w i)))%R.
+have Hwnorm : forall i, (w i *m (w i)^t*) ord0 ord0 = 1%R.
+  move=> i; exact: row_unitary_norm1.
+have HptR : ptraceR tau = rho.
+  rewrite /tau ptraceR_sum.
+  under eq_bigr => i _ do rewrite ptraceR_scale diag_kron_ptraceR //.
+  by rewrite -spectral_sum_eq -Hspec.
+have HptL : ptraceL tau = rho.
+  rewrite /tau ptraceL_sum.
+  under eq_bigr => i _ do rewrite ptraceL_scale diag_kron_ptraceL //.
+  by rewrite -spectral_sum_eq -Hspec.
+have HtauP0 : tau *m Pasym d = 0%R.
+  rewrite /tau mulmx_suml.
+  under eq_bigr => i _ do rewrite -scalemxAl diag_kron_Pasym0 scaler0.
+  by rewrite big1.
+have Hherm_tau : tau \is hermsymmx.
+  rewrite /tau; apply: herm_sum => i.
+  apply: herm_scale_real; first exact/geC0_conj/Hspnn.
+  rewrite herm_eq trmxC_mul trmxCK.
+  by [].
+have Hpsd_tau : psdmx tau.
+  rewrite /tau; apply: psd_sum => i.
+  apply: psd_scale; first exact: Hspnn.
+  exact: rv_outer_psd.
+have Htr_tau : \tr tau = 1%R.
+  by rewrite -ptraceR_trace HptR.
+have Hdens_tau : is_density tau.
+  by split; [exact: Hherm_tau | split; [exact: Hpsd_tau | exact: Htr_tau]].
+have HRe0 : complex.Re (\tr (tau *m Pasym d)) = 0%R.
+  by rewrite HtauP0 mxtrace0.
+apply/eqP; rewrite eq_le; apply/andP; split; last exact: T_ge0.
+rewrite /T; apply: ereal_inf_lbound.
+exists tau; last by rewrite HRe0.
+by split; [exact: Hdens_tau | split; [exact: HptR | exact: HptL]].
+Qed.

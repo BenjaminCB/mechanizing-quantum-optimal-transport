@@ -463,3 +463,122 @@ Proof.
 move=> [Mherm [Mpsd Mtr1]].
 exact: mx_entry_le1 Mpsd Mherm Mtr1.
 Qed.
+
+(** Conjugation by any matrix [W] (not necessarily square or unitary)
+    preserves positive semidefiniteness: the quadratic form of [W *m M *m
+    W^t*] at [v] is that of [M] at [v *m W]. Generalizes
+    [SymAsym.flip_psd_conj] (there, [W] is the square, self-adjoint,
+    involutive [flipmx d]) to an arbitrary [W]. *)
+Lemma psd_conj (n k : nat) (M : 'M[C]_n) (W : 'M[C]_(k, n)) :
+  psdmx M -> psdmx (W *m M *m W^t*).
+Proof.
+move=> Mpsd v.
+have -> : v *m (W *m M *m W^t*) *m v^t* = (v *m W) *m M *m (v *m W)^t*.
+  by rewrite trmxC_mul !mulmxA.
+exact: Mpsd.
+Qed.
+
+(** The trace of a PSD matrix is nonnegative: a sum of nonnegative diagonal
+    entries ([mx_diag_ge0]). *)
+Lemma mxtrace_psd_ge0 (n : nat) (M : 'M[C]_n) : psdmx M -> 0 <= \tr M.
+Proof.
+move=> Mpsd; rewrite /mxtrace; apply: sumr_ge0 => i _; exact: mx_diag_ge0.
+Qed.
+
+(** The "outer product" [u^t* *m u] of any row vector with itself is PSD:
+    its quadratic form at [v] is the squared norm [rv_selfdot_ge0] of
+    [v *m u^t*]. This is the rank-1 building block
+    [QuantumOptimalTransport.T_diag_zero]'s witness coupling sums over an
+    eigenbasis. *)
+Lemma rv_outer_psd (n : nat) (u : 'rV[C]_n) : psdmx (u^t* *m u).
+Proof.
+move=> v.
+have -> : v *m (u^t* *m u) *m v^t* = (v *m u^t*) *m (v *m u^t*)^t*.
+  by rewrite trmxC_mul trmxCK !mulmxA.
+exact: rv_selfdot_ge0.
+Qed.
+
+(** [psdmx] is closed under scaling by a nonnegative scalar. *)
+Lemma psd_scale (n : nat) (c : C) (M : 'M[C]_n) :
+  0 <= c -> psdmx M -> psdmx (c *: M).
+Proof.
+move=> c_ge0 Mpsd v.
+rewrite -scalemxAr -scalemxAl mxE.
+by apply: mulr_ge0 => //; exact: Mpsd.
+Qed.
+
+(** ... and under finite sums: both are needed to assemble a mixture
+    [\sum_i c_i *: M_i] of PSD matrices (with [c_i >= 0]) into a PSD
+    matrix, as [QuantumOptimalTransport.T_diag_zero]'s witness coupling
+    does over an eigenbasis of a density operator. *)
+Lemma psd_sum (n k : nat) (F : 'I_k -> 'M[C]_n) :
+  (forall i, psdmx (F i)) -> psdmx (\sum_i F i).
+Proof.
+move=> HF v.
+rewrite mulmx_sumr mulmx_suml.
+rewrite summxE.
+apply: sumr_ge0 => i _; exact: HF.
+Qed.
+
+(** Scaling a Hermitian matrix by a real scalar preserves Hermitian
+    symmetry. *)
+Lemma herm_scale_real (n : nat) (c : C) (M : 'M[C]_n) :
+  conjC c = c -> M \is hermsymmx -> (c *: M) \is hermsymmx.
+Proof.
+move=> c_real Mherm.
+rewrite herm_eq trmxC_scale c_real.
+by move: Mherm; rewrite herm_eq => /eqP <-.
+Qed.
+
+(** Hermitian symmetry is preserved by finite sums, mirroring
+    [trmxC_add]'s binary case via [big_ind2]. *)
+Lemma herm_sum (n k : nat) (F : 'I_k -> 'M[C]_n) :
+  (forall i, F i \is hermsymmx) -> \sum_i F i \is hermsymmx.
+Proof.
+move=> HF.
+rewrite herm_eq.
+have -> : (\sum_i F i)^t* = \sum_i (F i)^t*.
+  elim/big_ind2: _ => //.
+  by rewrite trmx0 map_mx0.
+  by move=> x1 x2 y1 y2 <- <-; rewrite trmxC_add.
+apply/eqP; apply: eq_bigr => i _.
+by move: (HF i); rewrite herm_eq => /eqP <-.
+Qed.
+
+(** Expanding a conjugated diagonal matrix [A^t* *m diag_mx sp *m A] as a
+    sum of rank-1 terms, one per row of [A]: this is the spectral theorem's
+    [A = P^t* *m diag_mx sp *m P] (mathcomp's [orthomx_spectralP]) rewritten
+    as the more familiar "[rho = sum_i lambda_i |v_i><v_i|]", with [row i A]
+    playing the role of the bra [<v_i|] ([mathcomp.algebra.spectral]'s [P]
+    is built from row vectors, per [row_diag_mx]/[schmidt]). Used by
+    [QuantumOptimalTransport.T_diag_zero] to turn a density operator's
+    spectral decomposition into a sum of witnesses [diag_kron_ptraceR]/
+    [diag_kron_ptraceL] already know the marginals of. *)
+Lemma spectral_sum_eq (n : nat) (A : 'M[C]_n) (sp : 'rV[C]_n) :
+  A^t* *m diag_mx sp *m A = \sum_i sp ord0 i *: ((row i A)^t* *m row i A).
+Proof.
+apply/matrixP => p q.
+rewrite summxE.
+transitivity (\sum_(i < n) (A^t* *m diag_mx sp) p i * A i q).
+  by rewrite !mxE.
+under eq_bigr => i _ do rewrite mul_mx_diag.
+under eq_bigr => i _ do rewrite mxE.
+under eq_bigr => i _ do rewrite mxE.
+under eq_bigr => i _ do rewrite mxE.
+under [RHS]eq_bigr => k _ do rewrite mxE.
+under [RHS]eq_bigr => k _ do rewrite mxE big_ord1 mxE mxE mxE.
+under [RHS]eq_bigr => k _ do rewrite mxE.
+apply: eq_bigr => i _.
+by rewrite [conjC (A i p) * sp ord0 i]mulrC -mulrA.
+Qed.
+
+(** Every row of a unitary matrix is a unit vector. *)
+Lemma row_unitary_norm1 (n : nat) (P : 'M[C]_n) (i : 'I_n) :
+  P \is unitarymx -> (row i P *m (row i P)^t*) ord0 ord0 = 1.
+Proof.
+move=> /unitarymxP HP.
+have -> : (row i P *m (row i P)^t*) ord0 ord0 = (P *m P^t*) i i.
+  rewrite !mxE; apply: eq_bigr => k _.
+  by rewrite !mxE.
+by rewrite HP mxE eqxx.
+Qed.

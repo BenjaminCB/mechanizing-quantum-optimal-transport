@@ -60,3 +60,81 @@ have /(congr1 enum_val) : enum_rank (i, j) = enum_rank (k, l).
   by apply: cast_ord_inj eq_mvi.
 by rewrite !enum_rankK => -[-> ->].
 Qed.
+
+(** Tracing out either factor preserves the total trace: [ptraceR]/[ptraceL]
+    just regroup the same diagonal entries of [tau] (reindexed along the
+    [mxvec_index] bijection [ 'I_d * 'I_d <-> 'I_(d * d) ]), so summing them
+    again recovers [\tr tau]. *)
+Lemma ptraceR_trace (d : nat) (tau : 'M[C]_(d * d)) : \tr (ptraceR tau) = \tr tau.
+Proof.
+rewrite /ptraceR /mxtrace.
+under eq_bigr do rewrite mxE.
+rewrite (reindex (uncurry (@mxvec_index d d)) (curry_mxvec_bij d d)) /=.
+rewrite pair_bigA /=.
+apply: eq_bigr => -[i k] _ //=.
+Qed.
+
+Lemma ptraceL_trace (d : nat) (tau : 'M[C]_(d * d)) : \tr (ptraceL tau) = \tr tau.
+Proof.
+rewrite /ptraceL /mxtrace.
+under eq_bigr do rewrite mxE.
+rewrite exchange_big /=.
+rewrite (reindex (uncurry (@mxvec_index d d)) (curry_mxvec_bij d d)) /=.
+rewrite pair_bigA /=.
+apply: eq_bigr => -[i k] _ //=.
+Qed.
+
+(** The Kronecker product of two row vectors, entrywise: the [(0, (a, b))]
+    entry of [w1 *t* w2] (a row vector on [ℂ^d ⊗ ℂ^d]) is the product of
+    the [a]-th entry of [w1] and the [b]-th entry of [w2]. Used to build the
+    "diagonal" couplings [QuantumOptimalTransport.T_diag_zero] needs, whose
+    marginals come from an eigenbasis of a density operator. *)
+Lemma kronmx_rvE (d : nat) (w1 w2 : 'rV[C]_d) (a b : 'I_d) :
+  (w1 *t* w2) ord0 (mxvec_index a b) = w1 ord0 a * w2 ord0 b.
+Proof.
+rewrite /kronmx castmxE mxE /= /mxvec_index !cast_ordK !enum_rankK /=.
+congr (w1 _ _ * w2 _ _); apply/ord_inj => //=.
+by rewrite ord1.
+by rewrite ord1.
+Qed.
+
+(** [ptraceR]/[ptraceL] are linear in their argument: both are defined
+    entrywise as a sum of entries of [tau], so scaling or summing [tau]
+    scales or sums the partial trace the same way. Needed to combine
+    [QuantumOptimalTransport.T_diag_zero]'s witness coupling -- a mixture
+    over an eigenbasis -- from its individual rank-1 terms. *)
+Lemma ptraceR_scale (d : nat) (c : C) (tau : 'M[C]_(d * d)) :
+  ptraceR (c *: tau) = c *: ptraceR tau.
+Proof.
+apply/matrixP => i j; rewrite !mxE mulr_sumr.
+by apply: eq_bigr => k _; rewrite mxE.
+Qed.
+
+Lemma ptraceL_scale (d : nat) (c : C) (tau : 'M[C]_(d * d)) :
+  ptraceL (c *: tau) = c *: ptraceL tau.
+Proof.
+apply/matrixP => i j; rewrite !mxE mulr_sumr.
+by apply: eq_bigr => k _; rewrite mxE.
+Qed.
+
+Lemma ptraceR_sum (d k : nat) (F : 'I_k -> 'M[C]_(d * d)) :
+  ptraceR (\sum_i F i) = \sum_i ptraceR (F i).
+Proof.
+apply/matrixP => p q; rewrite !mxE.
+under eq_bigr => k0 _ do rewrite summxE.
+rewrite exchange_big /=.
+rewrite summxE.
+apply: eq_bigr => i _.
+by rewrite mxE.
+Qed.
+
+Lemma ptraceL_sum (d k : nat) (F : 'I_k -> 'M[C]_(d * d)) :
+  ptraceL (\sum_i F i) = \sum_i ptraceL (F i).
+Proof.
+apply/matrixP => p q; rewrite !mxE.
+under eq_bigr => k0 _ do rewrite summxE.
+rewrite exchange_big /=.
+rewrite summxE.
+apply: eq_bigr => i _.
+by rewrite mxE.
+Qed.

@@ -279,3 +279,124 @@ rewrite /Pasym -scalemxAl -scalemxAr scalerA.
 rewrite mulmxBl !mulmxBr !mul1mx !mulmx1 flipmxK opprB addrA !scalerDr.
 by rewrite -addrA addrACA -!scalerDl quarter_half.
 Qed.
+
+(** [P_asym(d)] is positive semidefinite: being an orthogonal projector
+    (Hermitian and idempotent), its quadratic form at [v] is the squared
+    norm [(v *m Pasym d) *m (v *m Pasym d)^t*] of the vector [v] projects
+    to, which [PSD.rv_selfdot_ge0] bounds below by [0]. *)
+Lemma Pasym_psd (d : nat) : psdmx (Pasym d).
+Proof.
+have HMs : (Pasym d)^t* = Pasym d.
+  by move: (Pasym_herm d); rewrite herm_eq => /eqP <-.
+move=> v.
+have -> : v *m Pasym d *m v^t* = (v *m Pasym d) *m (v *m Pasym d)^t*.
+  rewrite trmxC_mul HMs.
+  rewrite [v *m Pasym d *m (Pasym d *m v ^t*)]mulmxA.
+  rewrite -[v *m Pasym d *m Pasym d]mulmxA Pasym_idem.
+  by [].
+exact: rv_selfdot_ge0.
+Qed.
+
+(** [Tr[τ P_asym(d)]] is always nonnegative for [τ] positive semidefinite:
+    by [Pasym]'s idempotence and trace-cyclicity it equals [Tr[P_asym(d) τ
+    P_asym(d)]], the trace of the PSD matrix [PSD.psd_conj] gets from
+    conjugating [τ] by [P_asym(d)], which [PSD.mxtrace_psd_ge0] bounds below
+    by [0] -- and [0 <=] on [C] forces both realness and this nonnegativity
+    of the real part ([complex.lecE]). This is the "T is nonnegative" half
+    of [QuantumOptimalTransport.T_diag_zero]: [T rho rho = 0] needs both
+    this lower bound and an explicit witness coupling attaining it. *)
+Lemma Re_tr_Pasym_ge0 (d : nat) (tau : 'M[C]_(d * d)) :
+  psdmx tau -> 0 <= complex.Re (\tr (tau *m Pasym d)).
+Proof.
+move=> tau_psd.
+have HMs : (Pasym d)^t* = Pasym d.
+  by move: (Pasym_herm d); rewrite herm_eq => /eqP <-.
+have Heq : \tr (Pasym d *m tau *m Pasym d) = \tr (tau *m Pasym d).
+  by rewrite -mulmxA mxtrace_mulC -mulmxA Pasym_idem.
+have Hpsd : psdmx (Pasym d *m tau *m Pasym d).
+  rewrite -{2}HMs; exact: psd_conj.
+have Htr0 : 0 <= \tr (Pasym d *m tau *m Pasym d) := mxtrace_psd_ge0 Hpsd.
+move: Htr0; rewrite Heq lecE => /andP[_ H].
+by [].
+Qed.
+
+(** ** The "diagonal" rank-1 coupling [w *t* w]
+
+    For any row vector [w] on [ℂ^d], the rank-1 operator [(w *t* w)^t* *m
+    (w *t* w)] on [ℂ^d ⊗ ℂ^d] is a coupling witness with zero antisymmetric
+    weight: [F_d] fixes [w *t* w] outright ([diag_kron_flip_fix], since
+    swapping two copies of the same vector changes nothing), which forces
+    [Tr[· P_asym(d)] = 0] ([diag_kron_Pasym0]) and pins down both partial
+    traces to [w^t* *m w] when [w] is a unit vector ([diag_kron_ptraceR],
+    [diag_kron_ptraceL]). Summing these (with nonnegative weights) over an
+    eigenbasis of a density operator [rho] is exactly
+    [QuantumOptimalTransport.T_diag_zero]'s witness coupling for [T rho rho
+    = 0]. *)
+
+Lemma diag_kron_flip_fix (d : nat) (w : 'rV[C]_d) : (w *t* w) *m flipmx d = w *t* w.
+Proof.
+apply/matrixP => p q.
+case/mxvec_indexP: q => q1 q2.
+rewrite flip_mul_col.
+rewrite (ord1 p) !kronmx_rvE.
+by rewrite mulrC.
+Qed.
+
+Lemma diag_kron_Pasym0 (d : nat) (w : 'rV[C]_d) :
+  (w *t* w)^t* *m (w *t* w) *m Pasym d = 0.
+Proof.
+rewrite /Pasym -scalemxAr.
+have -> : (w *t* w)^t* *m (w *t* w) *m (1%:M - flipmx d) = 0.
+  rewrite mulmxBr mulmx1.
+  rewrite -mulmxA diag_kron_flip_fix.
+  by rewrite subrr.
+by rewrite scaler0.
+Qed.
+
+(** The partial traces of the rank-1 "diagonal" coupling [(w *t* w)^t* *m
+    (w *t* w)]: both equal [w^t* *m w] whenever [w] is a unit vector. *)
+Lemma diag_kron_ptraceR (d : nat) (w : 'rV[C]_d) :
+  (w *m w^t*) ord0 ord0 = 1 ->
+  ptraceR ((w *t* w)^t* *m (w *t* w)) = w^t* *m w.
+Proof.
+move=> wnorm.
+apply/matrixP => p1 q1; rewrite !mxE.
+under eq_bigr => p2 _ do rewrite mxE.
+under eq_bigr => p2 _ do rewrite big_ord1.
+under eq_bigr => p2 _ do rewrite mxE.
+under eq_bigr => p2 _ do rewrite mxE kronmx_rvE kronmx_rvE.
+have -> : \sum_(p2 < d) conjC (w ord0 p1 * w ord0 p2) * (w ord0 q1 * w ord0 p2)
+    = conjC (w ord0 p1) * w ord0 q1 * \sum_(p2 < d) conjC (w ord0 p2) * w ord0 p2.
+  rewrite mulr_sumr.
+  apply: eq_bigr => p2 _.
+  by rewrite rmorphM /= mulrACA.
+have -> : \sum_(p2 < d) conjC (w ord0 p2) * w ord0 p2 = (w *m w^t*) ord0 ord0.
+  rewrite !mxE.
+  apply: eq_bigr => p2 _; rewrite !mxE mulrC.
+  by [].
+rewrite wnorm mulr1.
+by rewrite big_ord1 !mxE.
+Qed.
+
+Lemma diag_kron_ptraceL (d : nat) (w : 'rV[C]_d) :
+  (w *m w^t*) ord0 ord0 = 1 ->
+  ptraceL ((w *t* w)^t* *m (w *t* w)) = w^t* *m w.
+Proof.
+move=> wnorm.
+apply/matrixP => p1 q1; rewrite !mxE.
+under eq_bigr => k _ do rewrite mxE.
+under eq_bigr => k _ do rewrite big_ord1.
+under eq_bigr => k _ do rewrite mxE.
+under eq_bigr => k _ do rewrite mxE kronmx_rvE kronmx_rvE.
+have -> : \sum_(k < d) conjC (w ord0 k * w ord0 p1) * (w ord0 k * w ord0 q1)
+    = conjC (w ord0 p1) * w ord0 q1 * \sum_(k < d) conjC (w ord0 k) * w ord0 k.
+  rewrite mulr_sumr.
+  apply: eq_bigr => k _.
+  by rewrite rmorphM /= mulrACA mulrC [conjC (w ord0 k) * _]mulrC.
+have -> : \sum_(k < d) conjC (w ord0 k) * w ord0 k = (w *m w^t*) ord0 ord0.
+  rewrite !mxE.
+  apply: eq_bigr => k _; rewrite !mxE mulrC.
+  by [].
+rewrite wnorm mulr1.
+by rewrite big_ord1 !mxE.
+Qed.
