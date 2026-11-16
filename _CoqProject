@@ -19,3 +19,4 @@ src/GraphCost.v
 src/GraphOptimality.v
 src/Vectorisation.v
 src/GraphRank.v
+src/GraphExamples.v
