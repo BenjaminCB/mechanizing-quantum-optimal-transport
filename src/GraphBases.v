@@ -134,7 +134,7 @@ by rewrite mulmx1 margR_mx.
 Qed.
 
 (** *** Theorem 1 (Soundness) in the bases *)
-Theorem bsoundness G :
+Theorem bgraph_soundness G :
   is_lgraph G -> QCouplings (bmargL G) (bmargR G) (binterp G).
 Proof.
 move=> HG; split=> //.
@@ -142,7 +142,7 @@ by apply: unitary_conj_density => //; exact: ginterp_density.
 Qed.
 
 (** *** Theorem 2 (Completeness) in the bases *)
-Theorem bcompleteness (rho sigma : 'M[C]_d) (Gam : 'M[C]_(d * d)) :
+Theorem bgraph_completeness (rho sigma : 'M[C]_d) (Gam : 'M[C]_(d * d)) :
   QCouplings rho sigma Gam ->
   exists G : lgraph d,
     [/\ binterp G = Gam, btransports G rho sigma,
@@ -168,9 +168,9 @@ Corollary bcouplings_are_graphs (rho sigma : 'M[C]_d) :
      [set G : lgraph d | btransports G rho sigma]].
 Proof.
 rewrite eqEsubset; split=> [Gam HGam | Gam [G [HG <- <-] <-]].
-- have [G [Hinterp HG _ _]] := bcompleteness HGam.
+- have [G [Hinterp HG _ _]] := bgraph_completeness HGam.
   by exists G.
-- exact: bsoundness.
+- exact: bgraph_soundness.
 Qed.
 
 End Bases.

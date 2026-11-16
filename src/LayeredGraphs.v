@@ -293,13 +293,13 @@ move=> HG; split; first exact: ginterp_herm.
 by split; [exact: ginterp_psd | rewrite -gmass_tr].
 Qed.
 
-Theorem soundness (G : lgraph) :
+Theorem graph_soundness (G : lgraph) :
   is_lgraph G -> QCouplings (margL G) (margR G) (ginterp G).
 Proof. by move=> HG; split; first exact: ginterp_density. Qed.
 
 Corollary transports_coupling (G : lgraph) (rho sigma : 'M[C]_d) :
   transports G rho sigma -> QCouplings rho sigma (ginterp G).
-Proof. by case=> HG <- <-; exact: soundness. Qed.
+Proof. by case=> HG <- <-; exact: graph_soundness. Qed.
 
 End Layers.
 
@@ -402,7 +402,7 @@ Qed.
     For every [Γ ∈ C(ρ, σ)] there is a layered graph [G] with [⟦G⟧ = Γ],
     [G : ρ ⤳ σ] and at most [d^2] layers, none of them zero. No assumption
     of diagonality is made on [ρ] and [σ]. *)
-Theorem completeness (rho sigma : 'M[C]_d) (Gam : 'M[C]_(d * d)) :
+Theorem graph_completeness (rho sigma : 'M[C]_d) (Gam : 'M[C]_(d * d)) :
   QCouplings rho sigma Gam ->
   exists G : lgraph d,
     [/\ ginterp G = Gam, transports G rho sigma,
@@ -423,7 +423,7 @@ Corollary couplings_are_graphs (rho sigma : 'M[C]_d) :
   [set ginterp G | G in [set G : lgraph d | transports G rho sigma]].
 Proof.
 rewrite eqEsubset; split=> [Gam HGam | Gam [G HG <-]].
-- have [G [Hinterp HG _ _]] := completeness HGam.
+- have [G [Hinterp HG _ _]] := graph_completeness HGam.
   by exists G.
 - exact: transports_coupling.
 Qed.

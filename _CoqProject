@@ -17,3 +17,4 @@ src/GraphOperations.v
 src/GraphBases.v
 src/GraphCost.v
 src/GraphOptimality.v
+src/Vectorisation.v

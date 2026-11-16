@@ -98,7 +98,7 @@ Proof. by move=> Htau; rewrite /Tc; apply: ereal_inf_lbound; exists tau. Qed.
     always holds, and optimality asks for equality. *)
 Lemma Tc_le_gcost G :
   is_lgraph G -> (Tc W (margL G) (margR G) <= (gcost G)%:E)%E.
-Proof. by move=> HG; apply: Tc_le_qcost; exact: soundness. Qed.
+Proof. by move=> HG; apply: Tc_le_qcost; exact: graph_soundness. Qed.
 
 Lemma optimal_perm G G' : perm_eq G G' -> optimal G -> optimal G'.
 Proof.
@@ -302,7 +302,7 @@ Proof. by rewrite margR_mx big_seq1 delta_trmxC mul_delta_mx trmx_delta. Qed.
 Lemma ginterp_dirac (i j : 'I_d) :
   ginterp (dirac i j) = delta_mx i i *t* delta_mx j j.
 Proof.
-have := soundness (dirac_lgraph i j).
+have := graph_soundness (dirac_lgraph i j).
 by rewrite margL_dirac margR_dirac => /coupling_pure_left.
 Qed.
 
