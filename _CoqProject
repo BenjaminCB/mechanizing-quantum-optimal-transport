@@ -12,3 +12,4 @@ src/PSD.v
 src/SymAsym.v
 src/Cost.v
 src/QuantumOptimalTransport.v
+src/LayeredGraphs.v
