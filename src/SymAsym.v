@@ -264,11 +264,7 @@ Qed.
     below; this development has no [ring] tactic available for [C], so
     these small numeral facts have to be established by hand. *)
 Local Lemma half_half : (2^-1 + 2^-1 : C) = 1.
-Proof.
-have H2 : (2 : C) = 1 + 1 by [].
-have Hinv : (2 : C) * 2^-1 = 1 by apply: divff.
-by rewrite -{2}(mul1r (2^-1 : C)) -{1}(mul1r (2^-1 : C)) -mulrDl -H2.
-Qed.
+Proof. by rewrite -mulr2n -[LHS]mulr_natr mulVf // pnatr_eq0. Qed.
 
 Local Lemma quarter_half : (2^-1 / 2 + 2^-1 / 2 : C) = 2^-1.
 Proof. by rewrite -mulrDr half_half mulr1. Qed.

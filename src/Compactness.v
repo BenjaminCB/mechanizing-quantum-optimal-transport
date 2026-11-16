@@ -10,14 +10,16 @@
     left open there: [T rho sigma = 0 -> rho = sigma] outright, not just
     for an assumed witness coupling. *)
 
+(* The prelude comes first: it exports Stdlib's [Reals], whose [compact] and
+   [bounded] would otherwise shadow the ones of mathcomp-analysis. *)
+From QOT Require Import Prelude.
+From QOT Require Import PSD.
+From QOT Require Import Tensor.
 From mathcomp Require Import all_ssreflect all_algebra.
 From mathcomp Require Import matrix.
 From mathcomp Require Import boolp classical_sets reals topology normedtype.
 From mathcomp Require Import real_closed.complex.
 From mathcomp Require Import interval_inference.
-From QOT Require Import Prelude.
-From QOT Require Import PSD.
-From QOT Require Import Tensor.
 Import numFieldTopology.Exports.
 Import Order.TTheory GRing.Theory Num.Theory Num.Def.
 Import Order.TotalTheory.

@@ -49,6 +49,13 @@ Unset Printing Implicit Defensive.
 
 Export Order.TTheory GRing.Theory Num.Theory Num.Def.
 
+(** A conditional [rewrite] leaves its side conditions after the main goal,
+    which is what the scripts of this development rely on ([rewrite foo; last
+    by ...]). The flag is on after loading MathComp 2.5 and off after
+    loading MathComp 2.6, so it is fixed here for every file that imports
+    the prelude. *)
+#[export] Set SsrOldRewriteGoalsOrder.
+
 Open Scope ring_scope.
 Open Scope complex_scope.
 Open Scope classical_set_scope.

@@ -256,11 +256,11 @@ have HtauP0 : tau *m Pasym d = 0.
   by rewrite trmxC_mul HTs HMs trmx0 map_mx0.
 have HFtau : flipmx d *m tau = tau.
   move: HPtau0; rewrite /Pasym -scalemxAl => /eqP.
-  rewrite scaler_eq0 invr_eq0 (negbTE (_ : (2:C) != 0)) //=.
+  rewrite scaler_eq0 invr_eq0 pnatr_eq0 /=.
   by rewrite mulmxBl mul1mx subr_eq0 => /eqP <-.
 have HtauF : tau *m flipmx d = tau.
   move: HtauP0; rewrite /Pasym -scalemxAr => /eqP.
-  rewrite scaler_eq0 invr_eq0 (negbTE (_ : (2:C) != 0)) //=.
+  rewrite scaler_eq0 invr_eq0 pnatr_eq0 /=.
   by rewrite mulmxBr mulmx1 subr_eq0 => /eqP <-.
 have HFtauF : flipmx d *m tau *m flipmx d = tau.
   by rewrite HFtau HtauF.

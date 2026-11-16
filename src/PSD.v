@@ -20,6 +20,7 @@
 
 From QOT Require Export Prelude.
 From QOT Require Export QuantumStates.
+From mathcomp.algebra_tactics Require Import ring.
 
 Set Implicit Arguments.
 Unset Strict Implicit.
@@ -118,20 +119,10 @@ Qed.
 (** ** The polarization identity itself *)
 
 (** The scalar identity driving [psd_quad_zero_row]: expanding
-    [V M V^t* ] at [V := (d+1) w - e r] collapses to [-e^2 (d+2)]. Proved
-    by hand since this development has no [ring] tactic available for
-    [C]. *)
+    [V M V^t* ] at [V := (d+1) w - e r] collapses to [-e^2 (d+2)]. *)
 Lemma quad_identity (e d : C) :
   (d + 1) * (- e) * e + ((d + 1) * (- e) * e + e * e * d) = - (e * e) * (d + 2).
-Proof.
-rewrite mulrDl !mul1r !mulNr !mulrDr !mulr1 !opprD.
-rewrite !mulrBl !mulrN.
-rewrite !mulNr ![d * e * e]mulrAC [d * e]mulrC.
-rewrite ![e * d * e]mulrAC.
-rewrite addrA addrC -!addrA.
-rewrite addrA subrr add0r.
-by rewrite addrC -addrA.
-Qed.
+Proof. by ring. Qed.
 
 (** The core "polarization" lemma: if [M] is PSD Hermitian and the
     quadratic form [w M w^t* ] vanishes at a row vector [w], then already
@@ -298,7 +289,7 @@ Lemma delta_cross_mx (n : nat) (M : 'M[C]_n) (i j : 'I_n) :
   (delta_mx ord0 i : 'rV[C]_n) *m M *m (delta_mx ord0 j : 'rV[C]_n)^t* = (M i j)%:M.
 Proof.
 apply/matrixP => x y.
-by rewrite ord1 [y]ord1 delta_cross [X in _ = X]mxE eqxx mulr1n.
+by rewrite [x]ord1 [y]ord1 delta_cross [X in _ = X]mxE eqxx mulr1n.
 Qed.
 
 (** The general bilinear expansion of the PSD quadratic form at a
