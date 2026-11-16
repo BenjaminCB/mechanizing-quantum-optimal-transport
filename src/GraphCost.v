@@ -208,6 +208,11 @@ Lemma cost_blinterp L :
   \tr (linterp (relabel X Y L) *m Pasym d).
 Proof. by rewrite (blinterp_relabel _ HY) blinterpE cost_common_basis. Qed.
 
+Lemma generalised_cost_overlap L :
+  \tr (blinterp X Y L *m Pasym d) =
+  2^-1 * (lmass L - \tr (conjmx (relabel X Y L) *m relabel X Y L)).
+Proof. by rewrite cost_blinterp cost_layer_overlap (lmass_relabel HX HY). Qed.
+
 Theorem generalised_mirror_rule L :
   let L' := relabel X Y L in
   \tr (blinterp X Y L *m Pasym d) =
