@@ -14,3 +14,5 @@ src/Cost.v
 src/QuantumOptimalTransport.v
 src/LayeredGraphs.v
 src/GraphOperations.v
+src/GraphBases.v
+src/GraphCost.v
