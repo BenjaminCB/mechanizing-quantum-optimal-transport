@@ -132,9 +132,9 @@ End ConvexSum.
 
 (** ** Splitting (Section 6.3)
 
-    [restrict A] is the piece [G|_A] carried by a set [A] of layers: those
+    [grestrict A] is the piece [G|_A] carried by a set [A] of layers: those
     layers rescaled back to total mass one, [{ λ / √m_A }]. *)
-Definition restrict A : lgraph d := gscale (sqrtC (gmass A))^-1 A.
+Definition grestrict A : lgraph d := gscale (sqrtC (gmass A))^-1 A.
 
 Lemma normsq_sqrtCV (m : C) : 0 <= m -> `|(sqrtC m)^-1| ^+ 2 = m^-1.
 Proof. by move=> m_ge0; rewrite normfV exprVn sqrtC_normsq. Qed.
@@ -146,48 +146,48 @@ rewrite gmass_cons; apply: ltr_wpDr; first exact: gmass_ge0.
 by rewrite lt_def lmass_ge0 lmass_eq0 L_neq0.
 Qed.
 
-Lemma gmass_restrict A : gmass A != 0 -> gmass (restrict A) = 1.
+Lemma gmass_grestrict A : gmass A != 0 -> gmass (grestrict A) = 1.
 Proof.
 move=> mA_neq0.
 by rewrite gmass_scale normsq_sqrtCV ?gmass_ge0 // mulVf.
 Qed.
 
-Lemma restrict_lgraph A : gmass A != 0 -> is_lgraph (restrict A).
-Proof. exact: gmass_restrict. Qed.
+Lemma grestrict_lgraph A : gmass A != 0 -> is_lgraph (grestrict A).
+Proof. exact: gmass_grestrict. Qed.
 
-Lemma ginterp_restrict A : ginterp (restrict A) = (gmass A)^-1 *: ginterp A.
+Lemma ginterp_grestrict A : ginterp (grestrict A) = (gmass A)^-1 *: ginterp A.
 Proof. by rewrite ginterp_scale normsq_sqrtCV ?gmass_ge0. Qed.
 
-Lemma ginterp_restrictK A : gmass A != 0 ->
-  gmass A *: ginterp (restrict A) = ginterp A.
-Proof. by move=> mA_neq0; rewrite ginterp_restrict scalerA divff // scale1r. Qed.
+Lemma ginterp_grestrictK A : gmass A != 0 ->
+  gmass A *: ginterp (grestrict A) = ginterp A.
+Proof. by move=> mA_neq0; rewrite ginterp_grestrict scalerA divff // scale1r. Qed.
 
-Lemma size_restrict A : size (restrict A) = size A.
+Lemma size_grestrict A : size (grestrict A) = size A.
 Proof. by rewrite size_map. Qed.
 
-Lemma lg_K_restrict A : gmass A != 0 -> lg_K (restrict A) = lg_K A.
+Lemma lg_K_grestrict A : gmass A != 0 -> lg_K (grestrict A) = lg_K A.
 Proof.
-move=> mA_neq0; rewrite /lg_K /restrict /gscale count_map.
+move=> mA_neq0; rewrite /lg_K /grestrict /gscale count_map.
 apply: eq_count => L /=; rewrite scaler_eq0 negb_or invr_eq0 sqrtC_eq0.
 by rewrite mA_neq0.
 Qed.
 
 (** The convex sum puts the two pieces back, on the nose. *)
-Lemma gscale_restrictK A : gmass A != 0 ->
-  gscale (sqrtC (gmass A)) (restrict A) = A.
+Lemma gscale_grestrictK A : gmass A != 0 ->
+  gscale (sqrtC (gmass A)) (grestrict A) = A.
 Proof.
-move=> mA_neq0; rewrite /restrict /gscale -map_comp -[RHS]map_id.
+move=> mA_neq0; rewrite /grestrict /gscale -map_comp -[RHS]map_id.
 apply: eq_map => L /=.
 by rewrite scalerA divff ?scale1r // sqrtC_eq0.
 Qed.
 
-Lemma csum_restrict A B :
+Lemma csum_grestrict A B :
   gmass A != 0 -> gmass B != 0 -> is_lgraph (A ++ B) ->
-  csum (gmass A) (restrict A) (restrict B) = A ++ B.
+  csum (gmass A) (grestrict A) (grestrict B) = A ++ B.
 Proof.
 move=> mA_neq0 mB_neq0; rewrite /is_lgraph gmass_cat => m1.
 rewrite /csum; have -> : 1 - gmass A = gmass B by rewrite -m1 addrC addKr.
-by rewrite !gscale_restrictK.
+by rewrite !gscale_grestrictK.
 Qed.
 
 (** *** Proposition 1 (Splitting)
@@ -200,10 +200,10 @@ Proposition splitting A B :
   is_lgraph (A ++ B) -> all (fun L => L != 0) (A ++ B) ->
   A != [::] -> B != [::] ->
   [/\ 0 < gmass A < 1, gmass B = 1 - gmass A,
-      is_lgraph (restrict A) /\ is_lgraph (restrict B),
-      csum (gmass A) (restrict A) (restrict B) = A ++ B &
-      (lg_K (restrict A) < lg_K (A ++ B))%N /\
-      (lg_K (restrict B) < lg_K (A ++ B))%N].
+      is_lgraph (grestrict A) /\ is_lgraph (grestrict B),
+      csum (gmass A) (grestrict A) (grestrict B) = A ++ B &
+      (lg_K (grestrict A) < lg_K (A ++ B))%N /\
+      (lg_K (grestrict B) < lg_K (A ++ B))%N].
 Proof.
 move=> HG; rewrite all_cat => /andP[A_nz B_nz] A_ne B_ne.
 have mA_gt0 := gmass_gt0 A_nz A_ne.
@@ -214,9 +214,9 @@ have mB : gmass B = 1 - gmass A.
   by move: HG; rewrite /is_lgraph gmass_cat => <-; rewrite addrC addKr.
 split=> //.
 - by rewrite mA_gt0 /= -subr_gt0 -mB.
-- by split; exact: restrict_lgraph.
-- exact: csum_restrict.
-- rewrite !lg_K_restrict // /lg_K count_cat.
+- by split; exact: grestrict_lgraph.
+- exact: csum_grestrict.
+- rewrite !lg_K_grestrict // /lg_K count_cat.
   move: A_nz B_nz; rewrite !all_count => /eqP -> /eqP ->.
   split; first by rewrite -{1}[size A]addn0 ltn_add2l lt0n size_eq0.
   by rewrite -{1}[size B]add0n ltn_add2r lt0n size_eq0.
@@ -226,17 +226,17 @@ Qed.
 Lemma ginterp_split A B :
   gmass A != 0 -> gmass B != 0 ->
   ginterp (A ++ B) =
-  gmass A *: ginterp (restrict A) + gmass B *: ginterp (restrict B).
-Proof. by move=> mA mB; rewrite ginterp_cat !ginterp_restrictK. Qed.
+  gmass A *: ginterp (grestrict A) + gmass B *: ginterp (grestrict B).
+Proof. by move=> mA mB; rewrite ginterp_cat !ginterp_grestrictK. Qed.
 
 Lemma margL_split A B :
   gmass A != 0 -> gmass B != 0 ->
-  margL (A ++ B) = gmass A *: margL (restrict A) + gmass B *: margL (restrict B).
+  margL (A ++ B) = gmass A *: margL (grestrict A) + gmass B *: margL (grestrict B).
 Proof. by move=> mA mB; rewrite /margL ginterp_split // ptraceRD !ptraceR_scale. Qed.
 
 Lemma margR_split A B :
   gmass A != 0 -> gmass B != 0 ->
-  margR (A ++ B) = gmass A *: margR (restrict A) + gmass B *: margR (restrict B).
+  margR (A ++ B) = gmass A *: margR (grestrict A) + gmass B *: margR (grestrict B).
 Proof. by move=> mA mB; rewrite /margR ginterp_split // ptraceLD !ptraceL_scale. Qed.
 
 (** Splitting along an arbitrary nonempty proper set of layers, picked out
@@ -248,9 +248,9 @@ Proposition splitting_pred (P : pred 'M[C]_d) G :
   let B := [seq L <- G | ~~ P L] in
   is_lgraph G -> all (fun L => L != 0) G -> has P G -> ~~ all P G ->
   [/\ 0 < gmass A < 1, gmass B = 1 - gmass A,
-      is_lgraph (restrict A) /\ is_lgraph (restrict B),
-      perm_eq (csum (gmass A) (restrict A) (restrict B)) G &
-      (lg_K (restrict A) < lg_K G)%N /\ (lg_K (restrict B) < lg_K G)%N].
+      is_lgraph (grestrict A) /\ is_lgraph (grestrict B),
+      perm_eq (csum (gmass A) (grestrict A) (grestrict B)) G &
+      (lg_K (grestrict A) < lg_K G)%N /\ (lg_K (grestrict B) < lg_K G)%N].
 Proof.
 move=> A B HG G_nz hasP nallP.
 have permG : perm_eq (A ++ B) G by rewrite perm_filterC.
@@ -267,7 +267,7 @@ Qed.
     one layer: [G = G_φ̂ +_m G|_rest], with [G_φ̂] an atom. *)
 Corollary peel L B :
   is_lgraph (L :: B) -> all (fun L => L != 0) (L :: B) -> B != [::] ->
-  csum (lmass L) (restrict (atom L)) (restrict B) = L :: B.
+  csum (lmass L) (grestrict (atom L)) (grestrict B) = L :: B.
 Proof.
 move=> HG G_nz B_ne.
 have [] := @splitting (atom L) B HG G_nz isT B_ne.
@@ -284,8 +284,8 @@ Qed.
     here. *)
 Definition normalize L : 'M[C]_d := (sqrtC (lmass L))^-1 *: L.
 
-Lemma restrict_atom L : restrict (atom L) = atom (normalize L).
-Proof. by rewrite /restrict /gscale /= gmass_atom. Qed.
+Lemma grestrict_atom L : grestrict (atom L) = atom (normalize L).
+Proof. by rewrite /grestrict /gscale /= gmass_atom. Qed.
 
 Lemma lmass_normalize L : L != 0 -> lmass (normalize L) = 1.
 Proof.
