@@ -15,7 +15,7 @@
 From QOT Require Import Prelude.
 From QOT Require Import PSD.
 From QOT Require Import Tensor.
-From mathcomp Require Import all_ssreflect all_algebra.
+From mathcomp Require Import all_boot all_order all_algebra.
 From mathcomp Require Import matrix.
 From mathcomp Require Import boolp classical_sets reals topology normedtype.
 From mathcomp Require Import real_closed.complex.
