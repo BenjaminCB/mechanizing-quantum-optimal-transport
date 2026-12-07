@@ -12,7 +12,15 @@
     Not every property [T]/[Ts] enjoy survives this generalization, since
     several of [SymAsym.v]'s facts about [Pasym] are genuinely specific to it
     being *the* projector built from the swap [flipmx d], not merely *some*
-    PSD operator:
+    PSD operator.
+
+    Theorems whose proofs reason about the value of the cost assume [W] is
+    Hermitian at every dimension ([Wherm]), as the cost operator is in the
+    papers: this is what makes [complex.Re] in [Tc]'s definition a pure
+    change of type ([Re_cost_lossless]), letting those proofs work with the
+    complex trace directly. Theorems that never look at the value
+    ([Tc_sym], [Tcs_sym], [Tc_unitary_inv], [Tc_attained]) do not carry it.
+    Beyond it:
 
     - Symmetry ([Tc_sym], [Tcs_sym]) generalizes to any [W] that commutes
       with the flip at every dimension ([flip_comm]) -- [Pasym] and [Psym]
@@ -85,12 +93,67 @@ Definition QCouplings (d : nat) (rho sigma : 'M[C]_d) : set 'M[C]_(d * d) :=
 
 Local Open Scope ereal_scope.
 
+(** Why [complex.Re] appears in [Tc]: in the papers the cost operator is
+    Hermitian and every coupling [tau] is a density operator (hence
+    Hermitian), so [Tr[tau W]] is automatically real and the infimum is
+    taken over a set of real numbers. In Coq, however, [\tr (tau *m W d)]
+    has type [C] regardless, and [ereal_inf] needs values in [\bar R] (an
+    infimum over the only partially ordered [C] does not exist), so some map
+    [C -> R] is unavoidable; [complex.Re] is that map. For a Hermitian cost
+    operator scheme ([Wherm] below) it discards nothing:
+    [Re_cost_lossless] proves [(Re Tr[tau W])%:C = Tr[tau W]] for every
+    Hermitian [tau], so on the couplings [Tc W] ranges over, [complex.Re]
+    is a pure change of type, and [Tc] is a faithful transcription of the
+    papers' definition. Theorems below whose proofs reason about the
+    cost's value assume [Wherm W] and go through [Re_cost_lossless] to work
+    with the complex trace directly. *)
 Definition Tc (W : forall d, 'M[C]_(d * d)) (d : nat) (rho sigma : 'M[C]_d) : \bar R :=
   ereal_inf [set (complex.Re (\tr (tau *m W d)))%:E | tau in QCouplings rho sigma].
 
 Definition Tcs (W : forall d, 'M[C]_(d * d)) (d : nat) (rho sigma : 'M[C]_d) : \bar R :=
   ereal_inf [set y | exists D (gamma : 'M[C]_D),
     is_density gamma /\ y = Tc W (rho *t* gamma) (sigma *t* gamma)].
+
+(** ** [complex.Re] is lossless on the cost, for a Hermitian cost operator *)
+
+Local Open Scope ring_scope.
+
+(** [W d] is Hermitian at every dimension -- the setting of the papers, and
+    the hypothesis the theorems below that reason about the cost's value
+    carry. [Pasym]
+    satisfies it via [SymAsym.Pasym_herm]. *)
+Definition Wherm (W : forall d, 'M[C]_(d * d)) : Prop :=
+  forall d, W d \is hermsymmx.
+
+(** The trace of the conjugate transpose is the conjugate of the trace. *)
+Lemma mxtrace_trmxC (n : nat) (M : 'M[C]_n) : \tr (M^t*) = conjC (\tr M).
+Proof. by rewrite /mxtrace rmorph_sum; apply: eq_bigr => i _; rewrite !mxE. Qed.
+
+(** A complex number equal to its own conjugate is the embedding of its
+    real part. *)
+Lemma Re_real_id (z : C) : conjC z = z -> (complex.Re z)%:C = z.
+Proof. by move=> Hz; apply: RRe_real; rewrite CrealE Hz. Qed.
+
+(** The trace of a product of two Hermitian matrices is real:
+    [conj Tr[AB] = Tr[(AB)^*] = Tr[B^* A^*] = Tr[BA] = Tr[AB]]. *)
+Lemma tr_mul_herm_real (n : nat) (A B : 'M[C]_n) :
+  A \is hermsymmx -> B \is hermsymmx ->
+  (complex.Re (\tr (A *m B)))%:C = \tr (A *m B).
+Proof.
+rewrite !herm_eq => /eqP HA /eqP HB; apply: Re_real_id.
+by rewrite -mxtrace_trmxC trmxC_mul -HA -HB mxtrace_mulC.
+Qed.
+
+(** [complex.Re] changes nothing in [Tc]'s objective: for a Hermitian cost
+    operator scheme and a Hermitian [tau] (in particular any coupling), the
+    real part of [Tr[tau W]], embedded back into [C], is [Tr[tau W]]
+    itself. *)
+Lemma Re_cost_lossless (W : forall d, 'M[C]_(d * d)) (HWherm : Wherm W)
+    (d : nat) (tau : 'M[C]_(d * d)) :
+  tau \is hermsymmx -> (complex.Re (\tr (tau *m W d)))%:C = \tr (tau *m W d).
+Proof. by move=> Htau; exact: tr_mul_herm_real Htau (HWherm d). Qed.
+
+Local Open Scope ereal_scope.
 
 (** ** Symmetry, under a flip-commuting cost operator scheme *)
 
@@ -150,9 +213,9 @@ Theorem Tcs_sym (W : forall d, 'M[C]_(d * d)) (Hcomm : flip_comm W)
 Proof.
 rewrite /Tcs; congr ereal_inf.
 apply/seteqP; split => y [D [gamma [Hg ->]]].
-- exists D, gamma; split=> //; exact: Tc_sym.
+- exists D, gamma; split=> //; exact: (Tc_sym Hcomm).
 - exists D, gamma; split=> //.
-  by rewrite [Tc W (sigma *t* gamma) (rho *t* gamma)]Tc_sym.
+  by rewrite [Tc W (sigma *t* gamma) (rho *t* gamma)](Tc_sym Hcomm).
 Qed.
 
 (** ** Nonnegativity, under a PSD cost operator scheme *)
@@ -167,21 +230,22 @@ Definition Wpsd (W : forall d, 'M[C]_(d * d)) : Prop := forall d, psdmx (W d).
 (** Generalizes [SymAsym.Re_tr_Pasym_ge0]: every term
     [Tr[tau *m W d]] of the infimum defining [Tc] is nonnegative, since
     [tau] and [W d] are both PSD ([PSD.Re_psd_trace_mul_ge0]). *)
-Theorem Tc_ge0 (W : forall d, 'M[C]_(d * d)) (HWpsd : Wpsd W)
+Theorem Tc_ge0 (W : forall d, 'M[C]_(d * d)) (HWherm : Wherm W) (HWpsd : Wpsd W)
     (d : nat) (rho sigma : 'M[C]_d) : (0 : \bar R) <= Tc W rho sigma.
 Proof.
 rewrite /Tc; apply/ereal_infP => y [tau Htau <-].
 case: Htau => [[tau_herm [tau_psd _]] _].
-rewrite lee_fin; apply: Re_psd_trace_mul_ge0 => //.
+rewrite lee_fin -ler0c (Re_cost_lossless HWherm tau_herm).
+exact: psd_trace_mul_ge0.
 Qed.
 
 (** Lifts [Tc_ge0] through the outer infimum defining [Tcs]: every term is
     itself [>= 0]. *)
-Theorem Tcs_ge0 (W : forall d, 'M[C]_(d * d)) (HWpsd : Wpsd W)
+Theorem Tcs_ge0 (W : forall d, 'M[C]_(d * d)) (HWherm : Wherm W) (HWpsd : Wpsd W)
     (d : nat) (rho sigma : 'M[C]_d) : (0 : \bar R) <= Tcs W rho sigma.
 Proof.
 rewrite /Tcs; apply/ereal_infP => y [D [gamma [Hg ->]]].
-exact: Tc_ge0.
+exact: (Tc_ge0 HWherm HWpsd).
 Qed.
 
 (** ** Vanishing on the diagonal, under a diagonal-killing cost operator
@@ -203,7 +267,7 @@ Local Open Scope ereal_scope.
     to itself -- is unchanged from [T_diag_zero]; only the final step
     (that the witness has zero cost) now invokes [HWdiag] instead of the
     Pasym-specific [diag_kron_Pasym0]. *)
-Theorem Tc_diag_zero (W : forall d, 'M[C]_(d * d)) (HWpsd : Wpsd W)
+Theorem Tc_diag_zero (W : forall d, 'M[C]_(d * d)) (HWherm : Wherm W) (HWpsd : Wpsd W)
     (HWdiag : W_diag_kill W) (d : nat) (rho : 'M[C]_d) :
   is_density rho -> Tc W rho rho = 0.
 Proof.
@@ -259,8 +323,9 @@ have Htr_tau : \tr tau = 1%R.
 have Hdens_tau : is_density tau.
   by split; [exact: Hherm_tau | split; [exact: Hpsd_tau | exact: Htr_tau]].
 have HRe0 : complex.Re (\tr (tau *m W d)) = 0%R.
-  by rewrite HtauW0 mxtrace0.
-apply/eqP; rewrite eq_le; apply/andP; split; last exact: Tc_ge0.
+  apply: complexI.
+  by rewrite (Re_cost_lossless HWherm Hherm_tau) HtauW0 mxtrace0.
+apply/eqP; rewrite eq_le; apply/andP; split; last exact: (Tc_ge0 HWherm HWpsd).
 rewrite /Tc; apply: ereal_inf_lbound.
 exists tau; last by rewrite HRe0.
 by split; [exact: Hdens_tau | split; [exact: HptR | exact: HptL]].
@@ -269,7 +334,7 @@ Qed.
 (** ** Attainment, for any fixed cost operator scheme
 
     Unlike [Tc_sym]/[Tc_ge0]/[Tc_diag_zero] above, this direction needs no
-    hypothesis on [W] at all: the couplings of [(ρ, σ)] form a compact set
+    hypothesis on [W] at all, not even [Wherm]: the couplings of [(ρ, σ)] form a compact set
     regardless of the cost ([QCouplings_closed]/[QCouplings_bounded]/
     [QCouplings_compact], verbatim from
     [QuantumOptimalTransport.v], since [QCouplings] does not mention [W]),
@@ -502,7 +567,9 @@ Qed.
     that witnessed value into the convexity inequality.
 
     Unlike [Pasym]-specific results elsewhere in this file, this needs no
-    hypothesis on [W] at all -- like [Tc_attained], it is a fact about the
+    hypothesis on [W] beyond [Wherm] (used, via
+    [Re_cost_lossless], to compute the combined objective in [C] rather
+    than through [complex.Re]) -- like [Tc_attained], it is a fact about the
     linear structure of [QCouplings] and the objective, not about [W]'s
     identity. It is proved here directly for an *n*-ary convex combination
     over an arbitrary finite index [k] (Cole's two-term statement is the
@@ -568,7 +635,7 @@ Local Open Scope ereal_scope.
     the optimality assumption on the [tau i] (optimality is exactly what
     turns this into an inequality against [Tc W (rho i) (sigma i)] itself;
     see [Tc_convex] below). *)
-Theorem Tc_convex_witness (W : forall d, 'M[C]_(d * d)) (d k : nat)
+Theorem Tc_convex_witness (W : forall d, 'M[C]_(d * d)) (HWherm : Wherm W) (d k : nat)
     (p : 'I_k -> C) (Hp0 : forall i, (0 <= p i)%R) (Hp1 : (\sum_i p i = 1)%R)
     (rho sigma : 'I_k -> 'M[C]_d) (tau : 'I_k -> 'M[C]_(d * d))
     (Htau : forall i, tau i \in QCouplings (rho i) (sigma i)) :
@@ -613,9 +680,12 @@ rewrite /Tc; apply: ereal_inf_lbound.
 exists combined.
   by move: Hmem; rewrite inE.
 congr (_%:E).
-rewrite Hobj Re_sum.
+apply: complexI.
+rewrite (Re_cost_lossless HWherm Hherm) Hobj rmorph_sum.
 apply: eq_bigr => i _.
-exact: Re_mul_realL _ _ (geC0_conj (Hp0 i)).
+have Htau_herm : tau i \is hermsymmx by case: (Htau' i) => [[]].
+rewrite rmorphM -{1}(Re_real_id (geC0_conj (Hp0 i))) -{1}(Re_cost_lossless HWherm Htau_herm).
+by [].
 Qed.
 
 (** Joint convexity proper (Cole Proposition 2.2, generalized to an
@@ -627,7 +697,7 @@ Qed.
     own hypothesis -- since [Tc W] of an empty coupling set is [+oo] by
     convention, at which point no finite witness of the kind
     [Tc_convex_witness] builds exists. *)
-Theorem Tc_convex (W : forall d, 'M[C]_(d * d)) (d k : nat)
+Theorem Tc_convex (W : forall d, 'M[C]_(d * d)) (HWherm : Wherm W) (d k : nat)
     (p : 'I_k -> C) (Hp0 : forall i, (0 <= p i)%R) (Hp1 : (\sum_i p i = 1)%R)
     (rho sigma : 'I_k -> 'M[C]_d)
     (Hne : forall i, QCouplings (rho i) (sigma i) !=set0) :
@@ -644,10 +714,7 @@ have -> : \sum_i (complex.Re (p i))%:E * Tc W (rho i) (sigma i) =
   rewrite -sumEFin.
   apply: eq_bigr => i _.
   by rewrite HtauE EFinM.
-apply: Tc_convex_witness.
-exact: Hp0.
-exact: Hp1.
-exact: Htau.
+exact: (Tc_convex_witness HWherm Hp0 Hp1 Htau).
 Qed.
 
 (** ** Monotonicity under mixed unitary channels
@@ -868,7 +935,7 @@ Local Open Scope ereal_scope.
 (** [Tc W] is monotone under any mixed unitary channel [Φ], for any [W]
     invariant under [U *t* U] conjugation: applying the same [Φ] to both
     [ρ] and [σ] can only decrease [Tc W (ρ, σ)]. *)
-Theorem Tc_mixed_unitary_monotone (W : forall d, 'M[C]_(d * d)) (Hinv : unitary_inv W)
+Theorem Tc_mixed_unitary_monotone (W : forall d, 'M[C]_(d * d)) (HWherm : Wherm W) (Hinv : unitary_inv W)
     (d k : nat) (p : 'I_k -> C) (Hp0 : forall i, (0 <= p i)%R) (Hp1 : (\sum_i p i = 1)%R)
     (U : 'I_k -> 'M[C]_d) (HU : forall i, U i \is unitarymx)
     (rho sigma : 'M[C]_d) (Hrho : is_density rho) (Hsigma : is_density sigma) :
@@ -878,7 +945,7 @@ have Hne : QCouplings rho sigma !=set0 := kron_mem_QCouplings Hrho Hsigma.
 rewrite /MUChannel.
 have Hne' : forall i, QCouplings (U i *m rho *m (U i)^t*) (U i *m sigma *m (U i)^t*) !=set0.
   move=> i; exact: QCouplings_unitary_nonempty.
-apply: (le_trans (Tc_convex W Hp0 Hp1 Hne')).
+apply: (le_trans (Tc_convex HWherm Hp0 Hp1 Hne')).
 under eq_bigr => i _ do rewrite -(Tc_unitary_inv Hinv (HU i)).
 have [tau0 _ Hz] := Tc_attained W Hne.
 rewrite Hz.

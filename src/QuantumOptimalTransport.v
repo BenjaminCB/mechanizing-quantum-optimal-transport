@@ -43,8 +43,8 @@
     ([T_sym], [T_ge0], [T_diag_zero], and the symmetric/nonnegative
     counterparts for [Ts]) are accordingly one-line corollaries of
     [Cost.v]'s generalized versions, instantiated at [Pasym] together with
-    the three facts from [SymAsym.v] that make [Pasym] fit the generalized
-    hypotheses ([flip_comm], [Wpsd], [W_diag_kill]). The one genuine
+    the facts from [SymAsym.v] that make [Pasym] fit the generalized
+    hypotheses ([Wherm], [flip_comm], [Wpsd], [W_diag_kill]). The one genuine
     exception is [T_zero_eq] (equivalently, its core lemma
     [coupling_Pasym_zero_eq]): "[T rho sigma = 0] forces [rho = sigma]" does
     *not* generalize to an arbitrary cost operator -- see [Cost.v]'s header
@@ -88,14 +88,18 @@ Definition T (d : nat) (rho sigma : 'M[C]_d) : \bar R := Tc Pasym rho sigma.
     dimension [D]. *)
 Definition Ts (d : nat) (rho sigma : 'M[C]_d) : \bar R := Tcs Pasym rho sigma.
 
-(** ** The three facts about [Pasym] that [Cost.v]'s generalized hypotheses
+(** ** The facts about [Pasym] that [Cost.v]'s generalized hypotheses
     need
 
-    [Pasym] commutes with the flip at every dimension, is PSD at every
+    [Pasym] is Hermitian ([SymAsym.Pasym_herm]), commutes with the flip at
+    every dimension, is PSD at every
     dimension, and kills every diagonal rank-1 coupling at every dimension
     -- exactly [SymAsym.F_comm_Pasym], [SymAsym.Pasym_psd] and
-    [SymAsym.diag_kron_Pasym0], repackaged as the three hypotheses
-    [Cost.flip_comm], [Cost.Wpsd], [Cost.W_diag_kill] expect. *)
+    [SymAsym.diag_kron_Pasym0], repackaged as the hypotheses
+    [Cost.Wherm], [Cost.flip_comm], [Cost.Wpsd], [Cost.W_diag_kill] expect. *)
+
+Lemma Pasym_herm_all : Wherm Pasym.
+Proof. move=> d0; exact: Pasym_herm. Qed.
 
 Lemma flip_comm_Pasym : flip_comm Pasym.
 Proof. exact: F_comm_Pasym. Qed.
@@ -117,11 +121,11 @@ Proof. apply: (Tc_sym flip_comm_Pasym). Qed.
 
 (** The quantum optimal transport cost is always nonnegative. *)
 Theorem T_ge0 (d : nat) (rho sigma : 'M[C]_d) : (0 : \bar R) <= T rho sigma.
-Proof. apply: (Tc_ge0 Pasym_psd_all). Qed.
+Proof. apply: (Tc_ge0 Pasym_herm_all Pasym_psd_all). Qed.
 
 (** [T] vanishes between a state and itself. *)
 Theorem T_diag_zero (d : nat) (rho : 'M[C]_d) : is_density rho -> T rho rho = 0.
-Proof. apply: (Tc_diag_zero Pasym_psd_all Pasym_diag_kill). Qed.
+Proof. apply: (Tc_diag_zero Pasym_herm_all Pasym_psd_all Pasym_diag_kill). Qed.
 
 (** The stabilized cost is symmetric too. *)
 Theorem Ts_sym (d : nat) (rho sigma : 'M[C]_d) : Ts rho sigma = Ts sigma rho.
@@ -129,7 +133,7 @@ Proof. apply: (Tcs_sym flip_comm_Pasym). Qed.
 
 (** ... and always nonnegative. *)
 Theorem Ts_ge0 (d : nat) (rho sigma : 'M[C]_d) : (0 : \bar R) <= Ts rho sigma.
-Proof. apply: (Tcs_ge0 Pasym_psd_all). Qed.
+Proof. apply: (Tcs_ge0 Pasym_herm_all Pasym_psd_all). Qed.
 
 (** ** Unitary invariance
 
@@ -320,4 +324,4 @@ Theorem T_mixed_unitary_monotone (d k : nat)
     (U : 'I_k -> 'M[C]_d) (HU : forall i, U i \is unitarymx)
     (rho sigma : 'M[C]_d) (Hrho : is_density rho) (Hsigma : is_density sigma) :
   T (MUChannel p U rho) (MUChannel p U sigma) <= T rho sigma.
-Proof. exact: (Tc_mixed_unitary_monotone Pasym_unitary_inv_all Hp0 Hp1 HU Hrho Hsigma). Qed.
+Proof. exact: (Tc_mixed_unitary_monotone Pasym_herm_all Pasym_unitary_inv_all Hp0 Hp1 HU Hrho Hsigma). Qed.
