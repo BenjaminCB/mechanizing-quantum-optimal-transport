@@ -7,9 +7,9 @@
     (42), and Proposition 2 exhibits two optimal Dirac graphs whose convex
     sum is not optimal.
 
-    The cost operator is a family [W : forall d, 'M[C]_(d * d)] as in
+    The cost operator is a Hermitian cost operator scheme [W : CostScheme] as in
     [Cost.Tc]; nothing in Lemma 6 or Corollary 3 needs it to be positive.
-    Proposition 2 is for [W = Pasym]. *)
+    Proposition 2 is for [W = Pasym_scheme]. *)
 
 From QOT Require Export LayeredGraphs.
 From QOT Require Export GraphOperations.
@@ -51,7 +51,7 @@ Qed.
 
 Section Optimality.
 
-Variable W : forall d, 'M[C]_(d * d).
+Variable W : CostScheme.
 Variable d : nat.
 
 Implicit Types (L : 'M[C]_d) (G A B : lgraph d) (tau : 'M[C]_(d * d)).
@@ -92,7 +92,7 @@ Qed.
 (** Any coupling bounds the transport cost from above ... *)
 Lemma Tc_le_qcost (rho sigma : 'M[C]_d) tau :
   QCouplings rho sigma tau -> (Tc W rho sigma <= (qcost tau)%:E)%E.
-Proof. by move=> Htau; rewrite /Tc; apply: ereal_inf_lbound; exists tau. Qed.
+Proof. by move=> Htau; rewrite TcE; apply: ereal_inf_lbound; exists tau. Qed.
 
 (** ... in particular, by soundness, [Tr(C ⟦G⟧) >= T_C(L(G), R(G))]
     always holds, and optimality asks for equality. *)
@@ -112,7 +112,7 @@ Lemma optimal_unique G :
   is_lgraph G -> optimal G.
 Proof.
 move=> Huniq HG; apply/eqP; rewrite eq_le Tc_le_gcost // andbT.
-by apply/ereal_infP => y [tau /Huniq -> <-].
+by rewrite TcE; apply/ereal_infP => y [tau /Huniq -> <-].
 Qed.
 
 (** ** Lemma 6 (Pieces of optimal layered graphs are optimal)
@@ -131,7 +131,7 @@ Proof.
 move=> a_gt0 b_ge0 ab1 HA HB tau Hopt.
 have a_ge0 := ltW a_gt0.
 apply/eqP; rewrite eq_le; apply/andP; split; last by apply: Tc_le_qcost; split.
-apply/ereal_infP => y [Gam [HGam [HGR HGL]] <-].
+rewrite TcE; apply/ereal_infP => y [Gam [HGam [HGR HGL]] <-].
 rewrite lee_fin.
 pose Gam' := a *: Gam + b *: tauB.
 have HGam' : QCouplings (ptraceR tau) (ptraceL tau) Gam'.
@@ -308,7 +308,7 @@ Qed.
 
 (** Dirac graphs are optimal for every cost: the set of couplings of the
     pair they transport has a single element. *)
-Lemma dirac_optimal (W : forall d, 'M[C]_(d * d)) (i j : 'I_d) :
+Lemma dirac_optimal (W : CostScheme) (i j : 'I_d) :
   optimal W (dirac i j).
 Proof.
 apply: optimal_unique; last exact: dirac_lgraph.
@@ -346,8 +346,8 @@ Proof. by rewrite -{1}halfD addrK. Qed.
     and [G^δ_(i,i) +_1/2 G^δ_(j,j)] computes the same pair at cost [0]. *)
 Proposition csum_not_optimal (i j : 'I_d) :
   i != j ->
-  [/\ optimal Pasym (dirac i j), optimal Pasym (dirac j i) &
-      ~ optimal Pasym (csum 2^-1 (dirac i j) (dirac j i))].
+  [/\ optimal Pasym_scheme (dirac i j), optimal Pasym_scheme (dirac j i) &
+      ~ optimal Pasym_scheme (csum 2^-1 (dirac i j) (dirac j i))].
 Proof.
 move=> ne; split; [exact: dirac_optimal | exact: dirac_optimal |].
 set G := csum _ _ _; pose G' := csum 2^-1 (dirac i i) (dirac j j).
@@ -356,13 +356,13 @@ have HmL : margL G' = margL G.
   by rewrite !margL_csum // !margL_dirac.
 have HmR : margR G' = margR G.
   by rewrite !margR_csum // !margR_dirac half1B addrC.
-have HcG : gcost Pasym G = complex.Re (2^-1 : C).
+have HcG : gcost Pasym_scheme G = complex.Re (2^-1 : C).
   rewrite /gcost /qcost ginterp_csum // mulmxDl linearD /= -!scalemxAl.
   by rewrite !mxtraceZ !cost_dirac_ne // 1?eq_sym // half1B -mulrDr halfD mulr1.
-have HcG' : gcost Pasym G' = 0.
+have HcG' : gcost Pasym_scheme G' = 0.
   rewrite /gcost /qcost ginterp_csum // mulmxDl linearD /= -!scalemxAl.
   by rewrite !mxtraceZ !cost_dirac_loop !mulr0 addr0.
-move=> Hopt; have := Tc_le_gcost Pasym HG'.
+move=> Hopt; have := Tc_le_gcost Pasym_scheme HG'.
 by rewrite HmL HmR -Hopt HcG HcG' lee_fin leNgt Re_gt0 // invr_gt0 ltr0n.
 Qed.
 
@@ -373,6 +373,6 @@ End PureMarginal.
 Corollary csum_not_optimal_qubit :
   let u1 : 'I_2 := ord0 in
   let u2 : 'I_2 := ord_max in
-  [/\ optimal Pasym (dirac u1 u2), optimal Pasym (dirac u2 u1) &
-      ~ optimal Pasym (csum 2^-1 (dirac u1 u2) (dirac u2 u1))].
+  [/\ optimal Pasym_scheme (dirac u1 u2), optimal Pasym_scheme (dirac u2 u1) &
+      ~ optimal Pasym_scheme (csum 2^-1 (dirac u1 u2) (dirac u2 u1))].
 Proof. by move=> u1 u2; apply: csum_not_optimal. Qed.

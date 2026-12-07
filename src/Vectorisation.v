@@ -248,13 +248,13 @@ Qed.
 
       [T_C(ρ, σ) = 1/d min_{V_j} \sum_j <<V_j|C|V_j>>]
       subject to [\sum_j V_j V_j† = dρ] and [\sum_j V_j† V_j = dσ^T]. *)
-Theorem Tc_kraus (W : forall d, 'M[C]_(d * d)) (rho sigma : 'M[C]_d) :
+Theorem Tc_kraus (W : CostScheme) (rho sigma : 'M[C]_d) :
   \tr rho = 1 ->
   Tc W rho sigma =
   ereal_inf [set (complex.Re (kraus_cost (W d) Vs))%:E |
              Vs in [set Vs | kraus_couples Vs rho sigma]].
 Proof.
-move=> tr_rho; rewrite /Tc; congr (ereal_inf _).
+move=> tr_rho; rewrite TcE; congr (ereal_inf _).
 rewrite eqEsubset; split=> [y [Gam HGam <-] | y [Vs HVs <-]].
 - have [Vs HVs HGamE] := coupling_kraus_couples HGam.
   by exists Vs => //; rewrite kraus_costE HGamE.

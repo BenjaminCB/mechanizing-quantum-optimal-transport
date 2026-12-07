@@ -341,7 +341,7 @@ Theorem star_unique (Gam : 'M[C]_(d * d)) :
   Gam = ginterp star_graph.
 Proof. by move=> /coupling_pure_left ->; rewrite ginterp_star. Qed.
 
-Corollary star_optimal (W : forall d, 'M[C]_(d * d)) : optimal W star_graph.
+Corollary star_optimal (W : CostScheme) : optimal W star_graph.
 Proof.
 apply: optimal_unique; last exact: star_lgraph.
 by rewrite margL_star margR_star; exact: star_unique.
