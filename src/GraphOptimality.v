@@ -56,11 +56,43 @@ Variable d : nat.
 
 Implicit Types (L : 'M[C]_d) (G A B : lgraph d) (tau : 'M[C]_(d * d)).
 
-(** The cost [Tr(C tau)] of a bipartite operator, as a real number, and
-    the cost of a layered graph. *)
-Definition qcost tau : R := complex.Re (\tr (tau *m W d)).
+(** The cost [Tr(C tau)] of a Hermitian bipartite operator, built like
+    [Cost.real_cost]: a real number packed with the proof that embedding
+    it into [C] gives the trace exactly, written in the notes' order
+    [Tr(C tau)]. The value is [real_cost]'s, so [qcost] can only be
+    applied to an operator together with a proof that it is Hermitian. *)
+Lemma qcost_sound tau (Htau : tau \is hermsymmx) :
+  (sval (real_cost W Htau))%:C = \tr (W d *m tau).
+Proof. by rewrite (proj2_sig (real_cost W Htau)) mxtrace_mulC. Qed.
 
-Definition gcost G : R := qcost (ginterp G).
+Definition qcost tau (Htau : tau \is hermsymmx) :
+    {x : R | x%:C = \tr (W d *m tau)} :=
+  exist _ (sval (real_cost W Htau)) (qcost_sound Htau).
+
+(** The value of [qcost], read off as a real part: the working form for
+    computing with it. It does not depend on the Hermiticity proof. *)
+Lemma qcostRe tau (Htau : tau \is hermsymmx) :
+  sval (qcost Htau) = complex.Re (\tr (tau *m W d)).
+Proof. by []. Qed.
+
+Lemma qcost_eq tau tau' (Htau : tau \is hermsymmx) (Htau' : tau' \is hermsymmx) :
+  tau = tau' -> sval (qcost Htau) = sval (qcost Htau').
+Proof. by move=> E; rewrite !qcostRe E. Qed.
+
+(** The cost [Tr(C ⟦G⟧)] of a layered graph: [⟦G⟧] is Hermitian for
+    every [G] ([ginterp_herm]), so no hypothesis on [G] is needed. *)
+Definition gcost G : R := sval (qcost (ginterp_herm G)).
+
+Lemma gcostE G : (gcost G)%:C = \tr (W d *m ginterp G).
+Proof. exact: (proj2_sig (qcost (ginterp_herm G))). Qed.
+
+Lemma gcostRe G : gcost G = complex.Re (\tr (ginterp G *m W d)).
+Proof. by []. Qed.
+
+(** [gcost G] is the cost of any Hermitian operator equal to [⟦G⟧]. *)
+Lemma gcost_eq G tau (Htau : tau \is hermsymmx) :
+  ginterp G = tau -> gcost G = sval (qcost Htau).
+Proof. exact: qcost_eq. Qed.
 
 (** ** Definition 9 (Optimal layered graph)
 
@@ -69,30 +101,47 @@ Definition gcost G : R := qcost (ginterp G).
     [Tr(C ⟦G⟧) = T_C(L(G), R(G))]. *)
 Definition optimal G : Prop := (gcost G)%:E = Tc W (margL G) (margR G).
 
-Lemma qcost_convex (a b : C) (tauA tauB : 'M[C]_(d * d)) :
+Lemma qcost_convex (a b : C) (tauA tauB : 'M[C]_(d * d))
+    (HA : tauA \is hermsymmx) (HB : tauB \is hermsymmx)
+    (H : a *: tauA + b *: tauB \is hermsymmx) :
   0 <= a -> 0 <= b ->
-  qcost (a *: tauA + b *: tauB) =
-  complex.Re a * qcost tauA + complex.Re b * qcost tauB.
+  sval (qcost H) =
+  complex.Re a * sval (qcost HA) + complex.Re b * sval (qcost HB).
 Proof.
-move=> a_ge0 b_ge0.
-by rewrite /qcost mulmxDl linearD /= Re_D -!scalemxAl !mxtraceZ !Re_mul_nneg.
+move=> a_ge0 b_ge0; rewrite !qcostRe.
+by rewrite mulmxDl linearD /= Re_D -!scalemxAl !mxtraceZ !Re_mul_nneg.
 Qed.
 
 Lemma qcost_sum (m : seq 'M[C]_d) (c : 'M[C]_d -> C)
-    (F : 'M[C]_d -> 'M[C]_(d * d)) :
+    (F : 'M[C]_d -> 'M[C]_(d * d)) (HF : forall L, F L \is hermsymmx)
+    (H : \sum_(L <- m) c L *: F L \is hermsymmx) :
   (forall L, 0 <= c L) ->
-  qcost (\sum_(L <- m) c L *: F L) = \sum_(L <- m) complex.Re (c L) * qcost (F L).
+  sval (qcost H) = \sum_(L <- m) complex.Re (c L) * sval (qcost (HF L)).
 Proof.
-move=> c_ge0; elim: m => [|L m IH].
-  by rewrite !big_nil /qcost mul0mx mxtrace0.
-rewrite !big_cons -IH /qcost mulmxDl linearD /= Re_D.
+move=> c_ge0; rewrite qcostRe; under [RHS]eq_bigr => L _ do rewrite qcostRe.
+elim: m {H} => [|L m IH]; first by rewrite !big_nil mul0mx mxtrace0.
+rewrite !big_cons -IH mulmxDl linearD /= Re_D.
 by rewrite -scalemxAl mxtraceZ Re_mul_nneg.
 Qed.
 
+(** A layered graph computing a convex combination costs the combination
+    of the costs. *)
+Lemma gcost_convex G (a b : C) (tauA tauB : 'M[C]_(d * d))
+    (HA : tauA \is hermsymmx) (HB : tauB \is hermsymmx) :
+  0 <= a -> 0 <= b -> ginterp G = a *: tauA + b *: tauB ->
+  gcost G = complex.Re a * sval (qcost HA) + complex.Re b * sval (qcost HB).
+Proof.
+move=> a_ge0 b_ge0 E.
+have H : a *: tauA + b *: tauB \is hermsymmx by rewrite -E; exact: ginterp_herm.
+by rewrite (gcost_eq H E) qcost_convex.
+Qed.
+
 (** Any coupling bounds the transport cost from above ... *)
-Lemma Tc_le_qcost (rho sigma : 'M[C]_d) tau :
-  QCouplings rho sigma tau -> (Tc W rho sigma <= (qcost tau)%:E)%E.
-Proof. by move=> Htau; rewrite TcE; apply: ereal_inf_lbound; exists tau. Qed.
+Lemma Tc_le_qcost (rho sigma : 'M[C]_d) tau (Htau : tau \is hermsymmx) :
+  QCouplings rho sigma tau -> (Tc W rho sigma <= (sval (qcost Htau))%:E)%E.
+Proof.
+by move=> Hc; rewrite qcostRe TcE; apply: ereal_inf_lbound; exists tau.
+Qed.
 
 (** ... in particular, by soundness, [Tr(C ⟦G⟧) >= T_C(L(G), R(G))]
     always holds, and optimality asks for equality. *)
@@ -102,7 +151,7 @@ Proof. by move=> HG; apply: Tc_le_qcost; exact: graph_soundness. Qed.
 
 Lemma optimal_perm G G' : perm_eq G G' -> optimal G -> optimal G'.
 Proof.
-by move=> eqG; rewrite /optimal /gcost /margL /margR (ginterp_perm eqG).
+by move=> eqG; rewrite /optimal !gcostRe /margL /margR (ginterp_perm eqG).
 Qed.
 
 (** If no coupling of the pair [G] computes differs from [⟦G⟧], then [G]
@@ -112,7 +161,7 @@ Lemma optimal_unique G :
   is_lgraph G -> optimal G.
 Proof.
 move=> Huniq HG; apply/eqP; rewrite eq_le Tc_le_gcost // andbT.
-by rewrite TcE; apply/ereal_infP => y [tau /Huniq -> <-].
+by rewrite TcE gcostRe; apply/ereal_infP => y [tau /Huniq -> <-].
 Qed.
 
 (** ** Lemma 6 (Pieces of optimal layered graphs are optimal)
@@ -125,10 +174,11 @@ Qed.
 Lemma optimal_piece (a b : C) (tauA tauB : 'M[C]_(d * d)) :
   0 < a -> 0 <= b -> a + b = 1 -> is_density tauA -> is_density tauB ->
   let tau := a *: tauA + b *: tauB in
-  (qcost tau)%:E = Tc W (ptraceR tau) (ptraceL tau) ->
-  (qcost tauA)%:E = Tc W (ptraceR tauA) (ptraceL tauA).
+  forall (Htau : tau \is hermsymmx) (HtauA : tauA \is hermsymmx),
+  (sval (qcost Htau))%:E = Tc W (ptraceR tau) (ptraceL tau) ->
+  (sval (qcost HtauA))%:E = Tc W (ptraceR tauA) (ptraceL tauA).
 Proof.
-move=> a_gt0 b_ge0 ab1 HA HB tau Hopt.
+move=> a_gt0 b_ge0 ab1 HA HB tau Htau HtauA Hopt.
 have a_ge0 := ltW a_gt0.
 apply/eqP; rewrite eq_le; apply/andP; split; last by apply: Tc_le_qcost; split.
 rewrite TcE; apply/ereal_infP => y [Gam [HGam [HGR HGL]] <-].
@@ -137,8 +187,9 @@ pose Gam' := a *: Gam + b *: tauB.
 have HGam' : QCouplings (ptraceR tau) (ptraceL tau) Gam'.
   split; first exact: density_convex.
   by rewrite /Gam' /tau !ptraceRD !ptraceLD !ptraceR_scale !ptraceL_scale HGR HGL.
-have := Tc_le_qcost HGam'; rewrite -Hopt lee_fin.
-rewrite !qcost_convex // lerD2r ler_pM2l //.
+have := Tc_le_qcost (proj1 (proj1 HGam')) HGam'; rewrite -Hopt lee_fin.
+rewrite (qcost_convex (proj1 HGam) (proj1 HB)) // (qcost_convex HtauA (proj1 HB)) //.
+rewrite !qcostRe lerD2r ler_pM2l //.
 exact: Re_gt0.
 Qed.
 
@@ -151,6 +202,9 @@ Lemma optimal_split A B :
 Proof.
 move=> HG mA_neq0 mB_neq0 Hopt.
 have Hsplit := ginterp_split mA_neq0 mB_neq0.
+have HsplitC : ginterp (A ++ B) =
+    gmass B *: ginterp (grestrict B) + gmass A *: ginterp (grestrict A).
+  by rewrite Hsplit addrC.
 have mA_gt0 : 0 < gmass A by rewrite lt_def mA_neq0 gmass_ge0.
 have mB_gt0 : 0 < gmass B by rewrite lt_def mB_neq0 gmass_ge0.
 have mAB : gmass A + gmass B = 1 by rewrite -gmass_cat.
@@ -158,14 +212,24 @@ have HdA : is_density (ginterp (grestrict A)).
   by apply: ginterp_density; exact: grestrict_lgraph.
 have HdB : is_density (ginterp (grestrict B)).
   by apply: ginterp_density; exact: grestrict_lgraph.
-have Hopt' := Hopt; rewrite /optimal /gcost /margL /margR Hsplit in Hopt'.
+have Htau : gmass A *: ginterp (grestrict A) + gmass B *: ginterp (grestrict B)
+    \is hermsymmx by rewrite -Hsplit; exact: ginterp_herm.
+have HtauC : gmass B *: ginterp (grestrict B) + gmass A *: ginterp (grestrict A)
+    \is hermsymmx by rewrite -HsplitC; exact: ginterp_herm.
 have HA : optimal (grestrict A).
-  exact: (optimal_piece mA_gt0 (ltW mB_gt0) mAB HdA HdB Hopt').
+  have Hopt' := Hopt; rewrite /optimal (gcost_eq Htau Hsplit) in Hopt'.
+  rewrite /margL /margR Hsplit in Hopt'.
+  rewrite /optimal /gcost /margL /margR.
+  exact: (optimal_piece mA_gt0 (ltW mB_gt0) mAB HdA HdB (ginterp_herm _) Hopt').
 have HB : optimal (grestrict B).
-  move: Hopt'; rewrite addrC => Hopt'.
-  by apply: (optimal_piece mB_gt0 (ltW mA_gt0) _ HdB HdA Hopt'); rewrite addrC.
+  have Hopt' := Hopt; rewrite /optimal (gcost_eq HtauC HsplitC) in Hopt'.
+  rewrite /margL /margR HsplitC in Hopt'.
+  rewrite /optimal /gcost /margL /margR.
+  by apply: (optimal_piece mB_gt0 (ltW mA_gt0) _ HdB HdA (ginterp_herm _) Hopt'); rewrite addrC.
 split=> //.
-by rewrite -Hopt -HA -HB /gcost Hsplit qcost_convex ?ltW // EFinD !EFinM.
+rewrite -Hopt -HA -HB.
+rewrite (gcost_convex (ginterp_herm _) (ginterp_herm _) (ltW mA_gt0) (ltW mB_gt0) Hsplit).
+by rewrite EFinD !EFinM.
 Qed.
 
 (** Lemma 6 as stated in the notes: [A] a nonempty proper set of the
@@ -222,7 +286,11 @@ have Hatoms L : L \in G -> optimal (atom (normalize L)).
   have -> : normalize L = L by rewrite /normalize lm1 sqrtC1 invr1 scale1r.
   by move: Hopt'; rewrite B_nil cats0.
 split=> //.
-rewrite -Hopt /gcost ginterp_atoms qcost_sum; last by move=> L; exact: lmass_ge0.
+have Hsum : \sum_(L <- G) lmass L *: ginterp (atom (normalize L)) \is hermsymmx.
+  by rewrite -ginterp_atoms; exact: ginterp_herm.
+rewrite -Hopt (gcost_eq Hsum (ginterp_atoms G)).
+rewrite (qcost_sum (fun L => ginterp_herm (atom (normalize L)))); last first.
+  by move=> L; exact: lmass_ge0.
 rewrite -sumEFin big_seq [RHS]big_seq; apply: eq_bigr => L LG.
 by rewrite EFinM -(Hatoms L LG).
 Qed.
@@ -238,8 +306,10 @@ Lemma Tc_csum_le (p : C) G G' :
 Proof.
 move=> p_ge0 p_le1 HG HG'.
 have q_ge0 : 0 <= 1 - p by rewrite subr_ge0.
+have E : ginterp (csum p G G') = p *: ginterp G + (1 - p) *: ginterp G'.
+  by rewrite ginterp_csum.
 have := Tc_le_gcost (csum_lgraph p_ge0 p_le1 HG HG').
-by rewrite /gcost ginterp_csum // qcost_convex.
+by rewrite (gcost_convex (ginterp_herm G) (ginterp_herm G') p_ge0 q_ge0 E).
 Qed.
 
 Lemma Tc_csum_le_optimal (p : C) G G' :
@@ -357,10 +427,10 @@ have HmL : margL G' = margL G.
 have HmR : margR G' = margR G.
   by rewrite !margR_csum // !margR_dirac half1B addrC.
 have HcG : gcost Pasym_scheme G = complex.Re (2^-1 : C).
-  rewrite /gcost /qcost ginterp_csum // mulmxDl linearD /= -!scalemxAl.
+  rewrite gcostRe ginterp_csum // mulmxDl linearD /= -!scalemxAl.
   by rewrite !mxtraceZ !cost_dirac_ne // 1?eq_sym // half1B -mulrDr halfD mulr1.
 have HcG' : gcost Pasym_scheme G' = 0.
-  rewrite /gcost /qcost ginterp_csum // mulmxDl linearD /= -!scalemxAl.
+  rewrite gcostRe ginterp_csum // mulmxDl linearD /= -!scalemxAl.
   by rewrite !mxtraceZ !cost_dirac_loop !mulr0 addr0.
 move=> Hopt; have := Tc_le_gcost Pasym_scheme HG'.
 by rewrite HmL HmR -Hopt HcG HcG' lee_fin leNgt Re_gt0 // invr_gt0 ltr0n.
