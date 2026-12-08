@@ -233,7 +233,10 @@ by rewrite EFinD !EFinM.
 Qed.
 
 (** Lemma 6 as stated in the notes: [A] a nonempty proper set of the
-    layers of [G], picked out by a predicate, and [B] its complement. *)
+    layers of [G], picked out by a predicate, and [B] its complement.
+    The weights [complex.Re (gmass A)] are the masses [m_A], [m_B] of the
+    notes: a mass is real, so [complex.Re] only casts it from [C] to [R]
+    ([gmass_real]). *)
 Lemma optimal_split_pred (P : pred 'M[C]_d) G :
   let A := [seq L <- G | P L] in
   let B := [seq L <- G | ~~ P L] in
@@ -258,7 +261,10 @@ have [HA HB <-] := optimal_split HAB mA_neq0 mB_neq0 Hopt'.
 by split=> //; rewrite /margL /margR (ginterp_perm permG).
 Qed.
 
-(** ** Corollary 3 (The atoms of an optimal layered graph are optimal) *)
+(** ** Corollary 3 (The atoms of an optimal layered graph are optimal)
+
+    As in Lemma 6, the weights [complex.Re (lmass L)] are the masses of
+    the layers themselves ([lmass_real]). *)
 Corollary optimal_atoms G :
   is_lgraph G -> all (fun L => L != 0) G -> optimal G ->
   (forall L, L \in G -> optimal (atom (normalize L))) /\

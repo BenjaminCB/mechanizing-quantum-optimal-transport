@@ -130,6 +130,13 @@ Qed.
 Lemma lmass_ge0 (L : 'M[C]_d) : 0 <= lmass L.
 Proof. by rewrite /lmass; do 2!apply: sumr_ge0 => ? _; rewrite exprn_ge0. Qed.
 
+(** The mass is a complex number only because [`|_|] on [C] lands in [C];
+    it is always real, so taking its real part loses nothing. This is what
+    justifies the [complex.Re (lmass L)] weights in [GraphOptimality.v]:
+    there [complex.Re] is only a typecast from [C] to [R]. *)
+Lemma lmass_real (L : 'M[C]_d) : (complex.Re (lmass L))%:C = lmass L.
+Proof. exact/Re_real_id/geC0_conj/lmass_ge0. Qed.
+
 (** The two partial traces of a single layer: the one-layer case of
     Lemma 1, in its matrix form (23). *)
 Lemma ptraceR_linterp (L : 'M[C]_d) : ptraceR (linterp L) = L *m L^t*.
@@ -207,6 +214,11 @@ Proof. by rewrite /gmass big_seq1. Qed.
 
 Lemma gmass_ge0 (G : lgraph) : 0 <= gmass G.
 Proof. by rewrite /gmass big_seq; apply: sumr_ge0 => L _; exact: lmass_ge0. Qed.
+
+(** As for [lmass_real]: [complex.Re (gmass G)] is the mass itself, for
+    every [G]. Justifies the weights of Lemma 6 in [GraphOptimality.v]. *)
+Lemma gmass_real (G : lgraph) : (complex.Re (gmass G))%:C = gmass G.
+Proof. exact/Re_real_id/geC0_conj/gmass_ge0. Qed.
 
 (** The order of the layers is irrelevant. *)
 Lemma ginterp_perm (G G' : lgraph) : perm_eq G G' -> ginterp G = ginterp G'.
