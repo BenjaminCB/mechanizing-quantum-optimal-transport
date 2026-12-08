@@ -304,26 +304,29 @@ Qed.
 (** ** Convex sums do not preserve optimality (Section 8.3) *)
 
 (** Equation (42): the convex sum is a coupling of the mixed pair, which
-    only gives the joint convexity of [T_C]. *)
-Lemma Tc_csum_le (p : C) G G' :
+    only gives the joint convexity of [T_C]. The weight [p] is real, as in
+    the notes; the convex sum itself is taken at [p%:C], since [csum]
+    scales the layers by [√p]. *)
+Lemma Tc_csum_le (p : R) G G' :
   0 <= p -> p <= 1 -> is_lgraph G -> is_lgraph G' ->
-  (Tc W (margL (csum p G G')) (margR (csum p G G')) <=
-   (complex.Re p * gcost G + complex.Re (1 - p) * gcost G')%:E)%E.
+  (Tc W (margL (csum p%:C G G')) (margR (csum p%:C G G')) <=
+   (p * gcost G + (1 - p) * gcost G')%:E)%E.
 Proof.
 move=> p_ge0 p_le1 HG HG'.
-have q_ge0 : 0 <= 1 - p by rewrite subr_ge0.
-have E : ginterp (csum p G G') = p *: ginterp G + (1 - p) *: ginterp G'.
-  by rewrite ginterp_csum.
-have := Tc_le_gcost (csum_lgraph p_ge0 p_le1 HG HG').
-by rewrite (gcost_convex (ginterp_herm G) (ginterp_herm G') p_ge0 q_ge0 E).
+have pC_ge0 : 0 <= p%:C by rewrite lecE /= eqxx p_ge0.
+have pC_le1 : p%:C <= 1 by rewrite lecE /= eqxx p_le1.
+have qC_ge0 : 0 <= (1 - p)%:C by rewrite lecE /= eqxx subr_ge0 p_le1.
+have E : ginterp (csum p%:C G G') = p%:C *: ginterp G + (1 - p)%:C *: ginterp G'.
+  by rewrite ginterp_csum // rmorphB rmorph1.
+have := Tc_le_gcost (csum_lgraph pC_ge0 pC_le1 HG HG').
+by rewrite (gcost_convex (ginterp_herm G) (ginterp_herm G') pC_ge0 qC_ge0 E).
 Qed.
 
-Lemma Tc_csum_le_optimal (p : C) G G' :
+Lemma Tc_csum_le_optimal (p : R) G G' :
   0 <= p -> p <= 1 -> is_lgraph G -> is_lgraph G' ->
   optimal G -> optimal G' ->
-  (Tc W (margL (csum p G G')) (margR (csum p G G')) <=
-   (complex.Re p)%:E * Tc W (margL G) (margR G) +
-   (complex.Re (1 - p))%:E * Tc W (margL G') (margR G'))%E.
+  (Tc W (margL (csum p%:C G G')) (margR (csum p%:C G G')) <=
+   p%:E * Tc W (margL G) (margR G) + (1 - p)%:E * Tc W (margL G') (margR G'))%E.
 Proof.
 move=> p_ge0 p_le1 HG HG' <- <-.
 by rewrite -!EFinM -EFinD; exact: Tc_csum_le.
